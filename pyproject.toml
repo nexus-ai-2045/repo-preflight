@@ -28,7 +28,7 @@ test = [
     "black>=26.10.1,<27; python_version >= '3.10'",
     "pytest>=9.2.0,<10; python_version >= '3.10'",
     "pytest>=8.4,<9; python_version < '3.10'",
-    "pytest-xdist>=3.8,<4",
+    "pytest-xdist>=3.9.0,<4",
     "Pillow>=13,<14; python_version >= '3.11'",
     "simplejpeg>=1.9,<2",
     "psd-tools>=1.26,<2; python_version >= '3.11'",
