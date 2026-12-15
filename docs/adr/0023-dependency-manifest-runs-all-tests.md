@@ -15,7 +15,7 @@
 - 規則 11 を `dependency_mode: "mapped"`、`tests: ["tests/test_*.py"]` にする。依存ファイルの変更は、持ち主が「全テスト」を明示に対応付けた範囲として選ぶ。
 - `scripts/local_check.py` は変えない。未知の依存・未解決の読み込み口は、これまでどおり CI と通常の選択検査で止め、全件実行へ自動で切り替えない（docs/cli-reference.md・docs/test-efficiency.md の方針を保つ）。今回の変更は自動の切り替えではなく、規則による明示の対応付けである。
 - 依存ファイルと同時にコードを変える PR では、コード側のファイルは従来どおり自動追跡され、未解決があれば止まる。
-- `pyproject.toml` の `project.version` だけを変える場合の規則 17（`toml_only_keys`）は変えない。
+- `pyproject.toml` の `project.version` だけを変える場合の規則 17（`toml_only_keys`）は変えない。ただし規則 11 も一致するので、版だけの変更でもこれまでの 4 ファイルではなく全テストが選ばれる（範囲は広がるだけで狭まらない）。
 
 ## 退けた選択肢
 
