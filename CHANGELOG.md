@@ -2,6 +2,11 @@
 
 ## 未リリース
 
+### dependabot の PR が毎回赤くならないようにする
+
+- `.github/dependabot.yml` の pip を `versioning-strategy: increase-if-necessary` にし、範囲がすでに新しい版を許すなら下限を上げない（Python 3.9 で入らない版へ下限を上げる PR を作らない）。題名の先頭を `依存更新` にする（ADR-0024）。
+- `identity_gate.py` の PR 文面の日本語検査は、作者が `dependabot[bot]`（`type: Bot`）のときだけ「本文に日本語の見出しがない」を外す。題名の日本語と、ほかの検査は外さない。
+
 ### PDF 検査の固定版を pypdf 7.3.1 に上げる
 
 - `media`・`test` の pypdf を 7.0.0 から 7.3.1 に上げた。7.0.1〜7.3.1 は画像バッファ・相互参照 stream・CMap・名前付き destination などの資源上限を足す安全面の修正を含む。

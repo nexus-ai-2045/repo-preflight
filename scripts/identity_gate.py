@@ -2116,15 +2116,22 @@ def japanese_findings(title: str, body: str) -> list[str]:
     return errors
 
 
+# 本文を人が書かない依存更新 bot。題名は commit-message の prefix で日本語にできるが、
+# 本文の見出しは変えられないので、見出しの要件だけ外す（ADR-0024）。
+_BODY_HEADING_EXEMPT_BOTS = frozenset({"dependabot[bot]"})
+_BODY_HEADING_FINDING = "PR本文に日本語の見出しがない"
+
+
 def _pr_japanese(path: str) -> list[str]:
     with open(path, encoding="utf-8") as stream:
         pr = json.load(stream).get("pull_request")
     if not pr:
         return []
-    return [
-        f"PR本文: {e}"
-        for e in japanese_findings(pr.get("title") or "", pr.get("body") or "")
-    ]
+    findings = japanese_findings(pr.get("title") or "", pr.get("body") or "")
+    user = pr.get("user") or {}
+    if user.get("type") == "Bot" and user.get("login") in _BODY_HEADING_EXEMPT_BOTS:
+        findings = [e for e in findings if e != _BODY_HEADING_FINDING]
+    return [f"PR本文: {e}" for e in findings]
 
 
 def _pr_texts(path: str) -> list[tuple[str, str]]:
