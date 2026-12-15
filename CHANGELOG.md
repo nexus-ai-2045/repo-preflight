@@ -2,6 +2,10 @@
 
 ## 未リリース
 
+### 依存ファイルの変更で全テストを選ぶ
+
+- `.test-selection.json` の規則 11（`pyproject.toml`・`requirements*.txt`・`vendor/**`）を `dependency_mode: "mapped"`・`tests: ["tests/test_*.py"]` にした（ADR-0023）。依存ファイルだけの PR（dependabot など）が、テストの読み込み口の未解決で CI の選択段階で止まっていた。`scripts/local_check.py` は変えず、未解決なら止める動作は保つ。
+
 ### 開発道具の自動の痕跡を禁止しない
 
 - `Co-Authored-By` の共著者行、セッション行（`Claude-Session` など）、Claude・Codex・Cursor・ChatGPT の作業・セッションURL、PR本文の署名は、検査で止めない（2026-11-20 所有者決定）。個人名義の検査は緩めない。
