@@ -2,6 +2,10 @@
 
 ## 未リリース
 
+### 依存ファイルの変更で全テストを選ぶ
+
+- `.test-selection.json` の規則 11（`pyproject.toml`・`requirements*.txt`・`vendor/**`）を `dependency_mode: "mapped"`・`tests: ["tests/test_*.py"]` にした（ADR-0023）。依存ファイルだけの PR（dependabot など）が、テストの読み込み口の未解決で CI の選択段階で止まっていた。`scripts/local_check.py` は変えず、未解決なら止める動作は保つ。
+
 ### 開発道具の自動の痕跡を禁止しない
 
 - `Co-Authored-By` の共著者行、セッション行（`Claude-Session` など）、Claude・Codex・Cursor・ChatGPT の作業・セッションURL、PR本文の署名は、検査で止めない（2026-11-20 所有者決定）。個人名義の検査は緩めない。
@@ -39,6 +43,10 @@
 - optional の `media`・`test` 依存の pypdf を 6.21.4 から 7.0.0 に上げた。PDF 検査が束縛する pypdf の内部実装の source hash（`_reader`・`generic._data_structures`・`generic._utils`）も新しい版に合わせた。pdfminer の hash は変わらない。
 - pypdf 7 で削除されたモジュール定数 `pypdf.filters.ZLIB_MAX_OUTPUT_LENGTH` の代わりに、`pypdf.overwrite_configuration(zlib_maximum_output_length=...)` で Flate 展開の上限を同じ値に設定する。
 - pypdf 7.0.0 は Python 3.10 以上を要するので、両方の依存に `python_version >= '3.10'` を付けた。Python 3.9 の PDF 検査はこれまでどおり dependency unavailable で止まる。3.9 では pypdf で合成 PDF を作るテストを飛ばす。3.9 で止まることの確認は、pypdf を読み込まずに走る試験に分けて残した。
+
+### readiness_scan の引数と対話入力を部品に移す
+
+- `scripts/readiness_scan.py` から、引数の定義・検査オプションの解決・対話入力・`ScanOptions` を部品 `scripts/readiness_scan_cli.py` に移した（ADR-0022）。部品は兄弟ファイルを読まないので、窓口の `build_parser`・`resolve_options`・`collect_interactive_options` が、`dialogue_gate` を読み込む関数と境界文を作る関数を渡す薄い関数として同じ名前・同じ引数で残る。呼ぶパス・引数・`--help` の出力・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
 
 ### readiness_scan の出力の約束と集計を部品に移す
 
