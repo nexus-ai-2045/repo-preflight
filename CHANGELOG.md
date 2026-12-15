@@ -2,6 +2,11 @@
 
 ## 未リリース
 
+### PDF 検査の固定版を pypdf 7.3.1 に上げる
+
+- `media`・`test` の pypdf を 7.0.0 から 7.3.1 に上げた。7.0.1〜7.3.1 は画像バッファ・相互参照 stream・CMap・名前付き destination などの資源上限を足す安全面の修正を含む。
+- `scripts/media_identity.py` の版の照合を 7.3.1 にし、束縛している内部実装 3 つ（`pypdf._reader`・`pypdf.generic._data_structures`・`pypdf.generic._utils`）の SHA-256 を 7.3.1 の wheel から取り直した。版や実装が違えば止める仕組み（ADR-0014）は変えない。
+
 ### 依存ファイルの変更で全テストを選ぶ
 
 - `.test-selection.json` の規則 11（`pyproject.toml`・`requirements*.txt`・`vendor/**`）を `dependency_mode: "mapped"`・`tests: ["tests/test_*.py"]` にした（ADR-0023）。依存ファイルだけの PR（dependabot など）が、テストの読み込み口の未解決で CI の選択段階で止まっていた。`scripts/local_check.py` は変えず、未解決なら止める動作は保つ。
