@@ -426,7 +426,8 @@
         "docs/test-efficiency.md",
         "docs/runtime-support.md",
         "scripts/install_runtime_skills.py",
-        "tests/test_runtime_deployment.py"
+        "tests/test_runtime_deployment.py",
+        "tests/test_runtime_support.py"
       ],
       "tests": [
         "tests/test_public_narrative_contract.py",
