@@ -69,7 +69,9 @@
         "scripts/local_check_dependencies.py",
         "tests/test_local_check.py",
         ".test-selection.json",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "docs/adr/0023-dependency-manifest-runs-all-tests.md",
+        "docs/adr/README.md"
       ],
       "tests": [
         "tests/test_local_check.py",
@@ -183,12 +185,9 @@
         "vendor/**"
       ],
       "tests": [
-        "tests/test_tool_wheel.py",
-        "tests/test_guard_requirements.py",
-        "tests/test_release_metadata.py",
-        "tests/test_runtime_support.py"
+        "tests/test_*.py"
       ],
-      "dependency_mode": "supplement"
+      "dependency_mode": "mapped"
     },
     {
       "changes": [
@@ -427,7 +426,8 @@
         "docs/test-efficiency.md",
         "docs/runtime-support.md",
         "scripts/install_runtime_skills.py",
-        "tests/test_runtime_deployment.py"
+        "tests/test_runtime_deployment.py",
+        "tests/test_runtime_support.py"
       ],
       "tests": [
         "tests/test_public_narrative_contract.py",
