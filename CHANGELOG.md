@@ -2,6 +2,11 @@
 
 ## 未リリース
 
+### dependabot の PR が毎回赤くならないようにする
+
+- `.github/dependabot.yml` の pip を `versioning-strategy: increase-if-necessary` にし、範囲がすでに新しい版を許すなら下限を上げない（Python 3.9 で入らない版へ下限を上げる PR を作らない）。題名の先頭を `依存更新` にする（ADR-0024）。
+- `identity_gate.py` の PR 文面の日本語検査は、作者が `dependabot[bot]`（`type: Bot`）のときだけ「本文に日本語の見出しがない」を外す。題名の日本語と、ほかの検査は外さない。
+
 ### 依存ファイルの変更で全テストを選ぶ
 
 - `.test-selection.json` の規則 11（`pyproject.toml`・`requirements*.txt`・`vendor/**`）を `dependency_mode: "mapped"`・`tests: ["tests/test_*.py"]` にした（ADR-0023）。依存ファイルだけの PR（dependabot など）が、テストの読み込み口の未解決で CI の選択段階で止まっていた。`scripts/local_check.py` は変えず、未解決なら止める動作は保つ。
