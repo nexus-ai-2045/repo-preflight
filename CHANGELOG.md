@@ -2,6 +2,13 @@
 
 ## 未リリース
 
+### 検査と導入手順の整理
+
+- 通常の検査、Gitフック、共通CIがそれぞれどこに設定を置くかを [README](README.md) にまとめました。起動確認は一時リポジトリで完結し、サンプル検査が止まった場合にも失敗を返します。
+- Gitの保存データを検査した報告に、入口と読み込んだ部品を合わせた照合値を追加しました。
+- 変更したファイルに応じてCIの実行環境を選びます。追跡中のファイルと無視対象の重複はGitで直接検査し、文書CIの依存をpytestに絞りました。
+- 未導入の運用契約、廃止済みの `base-guard` 専用コード、旧CI用の配布ファイルを削除しました。過去の配布物は [v0.14.0 の記録](https://github.com/nexus-ai-2045/repo-preflight/blob/v0.14.0/vendor/README.md) で確認できます。
+
 ### dependabot の PR が毎回赤くならないようにする
 
 - `.github/dependabot.yml` の pip を `versioning-strategy: increase-if-necessary` にし、範囲がすでに新しい版を許すなら下限を上げない（Python 3.9 で入らない版へ下限を上げる PR を作らない）。題名の先頭を `依存更新` にする（ADR-0024）。

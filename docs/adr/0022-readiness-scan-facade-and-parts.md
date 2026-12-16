@@ -1,6 +1,6 @@
 # ADR-0022: readiness_scan を窓口と部品に分け、照合値を部品全体で取る
 
-状態: 提案。2026-11-07。
+状態　2026-11-07 に提案。2026-12-17 に履歴・名義・媒体の分割と走査手順の整理が完了。
 
 ## 問題
 
@@ -26,7 +26,7 @@
 - `_scanner_source_sha256()` はこの値を返す。部品が 0 個でも値の書き方が変わるので、既存の合格控えはこの版で 1 回だけ全部外れる。判定は変わらず、最初の検査に時間がかかるだけである。
 - 部品は `__file__`・`importlib`・`runpy`・`subprocess`・`os.environ`・`os.getenv`・`sys.modules` を使わない。試験が差し替える名前と外部とのやり取りは窓口に残し、部品には引数で渡す。`tests/test_readiness_scan_bundle.py` が構文から検査する。
 - 部品のファイル名を書いてよいのは窓口だけとする。ほかのスクリプトと試験は窓口を通る。
-- `scripts/git_data_privacy_gate.py` が報告する照合値の項目は、この ADR では増やさない。報告は窓口のファイルだけを覆う、という範囲は変わらない。
+- Gitの保存データを検査する `scripts/git_data_privacy_gate.py` は、既存の `readiness_scan_sha256` に加え、読み込んだ部品を含む `readiness_scan_bundle_sha256` を記録する。テストの合成入力を実行時に組み立て、旧版だけに従来の例外ハッシュを適用する。
 
 ## 退けた案
 
@@ -52,7 +52,6 @@
 - 部品のファイル名を窓口以外が書いていないかの検査は、`scripts/`・`tests/`・`templates/`・`.github/`・`runtime/` の下の全部のフォルダの Python・シェル・YAML・JSON・TOML を見て、名前の文字列が含まれるかで判定する。文字列をつないで組み立てた参照は見つけられない。
 - 照合値の書式（名前順に `ファイル名 + NUL + SHA-256 + 改行`）は、`Projects` の送信入口も同じ書式で計算して突き合わせる。書式を変える時は、送信入口の変更と対にする。食い違うと、送信入口は全部の公開 push を止める側に倒れる。
 - 照合値が覆うのは、窓口と `readiness_scan_*.py` の部品だけである。窓口が別に読み込む兄弟ファイル（`identity_normalization.py`・`media_metadata.py`・`caff_archive.py`・`readme_release_gate.py`・`dialogue_gate.py` など）は覆わない。`scanner_bundle_sha256` を検査器全体の照合値と読まない。対象を広げるかは、後の段で決める。
-- `git_data_privacy_gate.py` が報告へ記録する照合値は、窓口 `readiness_scan.py` 単体の SHA-256 までで、`readiness_scan_*.py` の部品を含まない。部品が変わっても記録は変わらない。`scanner_bundle_sha256` を `readiness_scan_bundle_sha256` として足すと、`.repo-preflight/identity-fixture-exceptions.txt` が固定する `tests/test_git_data_privacy_gate.py` の SHA-256 の更新が要るため、本人承認のある後の段で行う。
 
 ## 検証
 

@@ -18,6 +18,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+SAMPLE_AUTHOR = "Smoke Author"
+SAMPLE_EMAIL = "smoke@example.invalid"
 REQUIRED_RELATIVE = (
     "SKILL.md",
     "runtime/claude-code/SKILL.md",
@@ -58,7 +60,20 @@ def run_scan(
             report = json.loads(stdout)
         except json.JSONDecodeError:
             report = None
-    return result.returncode, report, result.stderr
+    return (
+        result.returncode,
+        report if isinstance(report, dict) else None,
+        result.stderr,
+    )
+
+
+def sample_git_environment() -> dict:
+    """一時リポジトリの作成・検査にだけ使い、利用者のフックや索引を引き継がない。"""
+    env = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    return env
 
 
 def sample_policy_environment(base: Path) -> dict:
@@ -69,13 +84,13 @@ def sample_policy_environment(base: Path) -> dict:
     policy.write_text(
         json.dumps(
             {
-                "allow_emails": ["smoke@example.invalid"],
-                "allow_names": ["Smoke Author"],
+                "allow_emails": [SAMPLE_EMAIL],
+                "allow_names": [SAMPLE_AUTHOR],
             }
         ),
         encoding="utf-8",
     )
-    env = dict(os.environ)
+    env = sample_git_environment()
     env.pop("PREFLIGHT_PRIVATE_PATTERNS", None)
     env.pop("PUBLIC_IDENTITY_GUARD_SCRIPT", None)
     env["PREFLIGHT_PRIVATE_PATTERNS_FILE"] = str(policy)
@@ -193,26 +208,17 @@ def check_skill_file(path: Path, *, rel: str) -> list[str]:
 def make_min_repo(base: Path) -> Path:
     repo = base / "sample"
     repo.mkdir()
-    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
-    # グローバル commit.gpgsign=true でも smoke が壊れないようにする
-    subprocess.run(
-        ["git", "config", "commit.gpgsign", "false"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.name", "Smoke Author"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.email", "smoke@example.invalid"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
+    env = sample_git_environment()
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", *args], cwd=repo, env=env, check=True, capture_output=True
+        )
+
+    git("init", "--template=")
+    git("config", "user.name", SAMPLE_AUTHOR)
+    git("config", "user.email", SAMPLE_EMAIL)
+    git("remote", "add", "origin", "https://example.invalid/sample.git")
     for name in (
         "README.md",
         "LICENSE",
@@ -224,13 +230,15 @@ def make_min_repo(base: Path) -> Path:
         if name == "PREFLIGHT.md":
             body = "<!-- repo-preflight:review-record -->\n" + body
         (repo / name).write_text(body, encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
-    subprocess.run(
-        ["git", "commit", "-m", "smoke"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
+    workflow = repo / ".github" / "workflows" / "smoke.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(
+        "on: push\njobs:\n  check:\n    runs-on: ubuntu-latest\n"
+        "    steps:\n      - run: git --version\n",
+        encoding="utf-8",
     )
+    git("add", ".")
+    git("commit", "-m", "smoke")
     return repo
 
 
@@ -305,11 +313,17 @@ def main() -> int:
         else:
             if report.get("schema") != "repo-preflight.dialogue/v3":
                 errors.append("open_pr_schema")
-            if report.get("scan") is None:
+            if not isinstance(report.get("scan"), dict):
                 errors.append("open_pr_missing_scan")
+            elif tool_failed(code, report):
+                errors.append("open_pr_tool_error")
+            elif (
+                code != 0
+                or report.get("status") != "ready_after_confirmation"
+                or report["scan"].get("status") != "pass"
+            ):
+                errors.append("sample_open_pr_failed")
             notes.append(f"open_pr_status={report.get('status')} exit={code}")
-        if tool_failed(code, report):
-            errors.append("open_pr_tool_error")
 
         code, report, _ = run_scan(root, "--repo", str(sample), env=sample_env)
         if report is None or report.get("schema") != "repo-preflight.scan/v3":
@@ -318,6 +332,8 @@ def main() -> int:
             notes.append(f"scan_status={report.get('status')} exit={code}")
         if tool_failed(code, report):
             errors.append("scan_tool_error")
+        elif report is not None and (code != 0 or report.get("status") != "pass"):
+            errors.append("sample_scan_failed")
 
     skill_errors, skill_results, skill_notes = check_runtime_skills(
         root, args.home.resolve()

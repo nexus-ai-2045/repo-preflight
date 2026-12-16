@@ -32,6 +32,7 @@
     },
     {
       "changes": [
+        "docs/architecture.md",
         "docs/cli-reference.md"
       ],
       "tests": [
@@ -73,6 +74,7 @@
         "tests/test_local_check.py",
         ".test-selection.json",
         ".github/workflows/ci.yml",
+        ".github/dependabot.yml",
         "docs/adr/0023-dependency-manifest-runs-all-tests.md",
         "docs/adr/README.md"
       ],
@@ -151,11 +153,16 @@
     },
     {
       "changes": [
-        ".github/workflows/ai-ratchet-gate.yml"
+        ".github/workflows/ai-ratchet-gate.yml",
+        ".ai-ratchet-gate/baseline.txt",
+        ".gitattributes",
+        ".gitignore",
+        "scripts/check_tracked_ignored.py"
       ],
       "tests": [
         "tests/test_ci_policy_ownership.py",
-        "tests/test_tool_wheel.py"
+        "tests/test_adv_eol.py",
+        "tests/test_gate_protection.py"
       ],
       "dependency_mode": "mapped"
     },
@@ -236,12 +243,29 @@
     {
       "changes": [
         ".repo-preflight-consistency.json",
-        ".repo-operating-contracts/**"
+        ".repo-operating-contracts/**",
+        "AGENTS.md"
       ],
       "tests": [
         "tests/test_consistency_gate.py",
+        "tests/test_gate_protection.py",
+        "tests/test_public_narrative_contract.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        "scripts/protected_change_decisions.py",
+        "tests/test_protected_change_decisions.py",
+        "tests/test_tool_wheel.py"
+      ],
+      "tests": [
+        "tests/test_preflight_reusable_workflow.py",
+        "tests/test_publish_gate.py",
+        "tests/test_ci_policy_ownership.py",
         "tests/test_gate_protection.py"
-      ]
+      ],
+      "dependency_mode": "mapped"
     },
     {
       "changes": [
@@ -274,7 +298,7 @@
       "tests": [
         "tests/test_release_metadata.py",
         "tests/test_guard_requirements.py",
-        "tests/test_tool_wheel.py",
+        "tests/test_ci_policy_ownership.py",
         "tests/test_runtime_support.py"
       ],
       "dependency_mode": "mapped",
@@ -367,13 +391,31 @@
     },
     {
       "changes": [
-        ".repo-preflight/identity-fixture-exceptions.txt"
+        ".repo-preflight/identity-fixture-exceptions.txt",
+        "tests/test_identity_fixture_exceptions.py"
       ],
       "tests": [
         "tests/test_ci_all_refs_identity.py",
         "tests/test_all_refs_scan_workflow.py",
+        "tests/test_identity_diagnostics.py",
         "tests/test_identity_fixture_exceptions.py",
+        "tests/test_local_check.py",
+        "tests/test_release_identity_repair.py",
         "tests/test_manage_git_hooks.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        "docs/adr/0022-readiness-scan-facade-and-parts.md",
+        "scripts/git_data_privacy_gate.py",
+        "tests/test_git_data_privacy_gate.py"
+      ],
+      "tests": [
+        "tests/test_characterization_entry_contracts.py",
+        "tests/test_git_data_privacy_gate.py",
+        "tests/test_github_privacy_check.py",
+        "tests/test_readiness_scan_bundle.py"
       ],
       "dependency_mode": "mapped"
     },
@@ -455,12 +497,14 @@
         "docs/test-efficiency.md",
         "docs/runtime-support.md",
         "scripts/install_runtime_skills.py",
+        "scripts/runtime_smoke.py",
         "tests/test_runtime_deployment.py",
         "tests/test_runtime_support.py"
       ],
       "tests": [
         "tests/test_public_narrative_contract.py",
         "tests/test_consistency_gate.py",
+        "tests/test_cli_utf8_stdio.py",
         "tests/test_runtime_deployment.py",
         "tests/test_runtime_support.py"
       ],

@@ -2,17 +2,16 @@
 
 ## Smoke
 
-最短1本（自己・impact_map 付きでも整合性は既定の `origin/main` を使う）:
+一時的なサンプルでCLIとAI連携の入口を確かめます。
 
 ```powershell
-python scripts/readiness_scan.py --repo .
+python scripts/runtime_smoke.py --repo .
 ```
 
-release 準備と runtime / テスト:
+このリポジトリの履歴と変更箇所を調べるには、[名義の設定](docs/cli-reference.md#名義の設定)と比較元の `origin/main` を用意して実行します。
 
 ```powershell
-python scripts/readiness_scan.py --repo . --release
-python scripts/runtime_smoke.py --repo .
+python scripts/readiness_scan.py --repo . --intent release --human
 python scripts/local_check.py --ci --base-ref origin/main --json
 ```
 
@@ -36,6 +35,8 @@ release準備では `--release` を省略しません。`readme_release_design` 
 実checkoutの全履歴release試験は、この自己試験が差分・依存から選択された時にLinux / Python 3.11の既存pytest stepで1回実行します。無関係な変更では選択範囲を広げません。浅いcheckoutや使用不能な`origin/main`はCIで失敗します。手元で同じ検査を実行する場合は環境変数`REPO_PREFLIGHT_DEEP_SELF_TEST=1`を設定し、`python -m pytest tests/test_self_intents.py -k test_real_checkout_release -q`を実行します。未指定時はこの1件だけskipします。
 
 ## 手元の検査の範囲
+
+`python scripts/check_tracked_ignored.py` はGitで追跡中のファイルと無視対象を照合します。重複がなければ終了コード0、重複は1、一覧を取得できなければ2を返します。共通CIの検出件数を記録する基準値とは別の検査です。
 
 - 手元もCIも `scripts/local_check.py` の差分・逆依存・文字参照による同じ選択入口を使う。手元は `python scripts/local_check.py`、計画だけなら `--plan-tests --json`。比較元は `--base-ref` で指定する。`full` / `quick` は既存呼出し用の互換名で、試験対象はどちらも差分から選ぶ。`full` は従来の追加ローカルgateも維持する。
 - リポジトリの `.test-selection.json` で検査対象を定める。通常は変更されたテストと逆依存のテストを選ぶ。`supplement` は逆依存を維持したまま指定テストを加える。Coreの動的ロードを含む名義・メディア・AIガード試験には、その試験をヘルパーとして使うテストも指定している。対応する有効な処置がすべて `mapped` の変更は所有者の指定範囲を使う。判定時は追加専用の `supplement` を除く。単独CLIの `benchmark_git_hooks.py` と `ai_command_guard.py` は専用テストを指定し、静的にたどれる利用側のテストがすべて選ばれることも検査する。

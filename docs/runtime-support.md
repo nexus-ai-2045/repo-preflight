@@ -33,7 +33,7 @@
    CIはイベントの比較元と先端から実行するOSを決めます。通常のMarkdown文書だけの変更ではOSのテストを省きます。その場合、Linuxの必須チェックは検査を省いた理由を記録して終了します。CLIとランタイムの利用ガイドはLinuxでも検査します。POSIXフックの計測コードやmacOS専用ディレクトリの変更はLinuxとmacOS、Windows専用スクリプトの変更はLinuxとWindowsで検査します。共用フックテンプレートはWindowsでも改行を検査します。共通Python、依存設定、CI設定、リリースノート、判定できない差分では全OSを使います。文書契約、公開前検査、追跡済みファイルとignoreの照合は、それぞれのワークフローで継続します。 `scripts/windows/` と `scripts/macos/` には、それぞれ `tests/windows/` と `tests/macos/` のテストを対応付けます。対応するテストがない場合はCIで停止します。
    整形規則は全環境で共通なので、Ubuntu / Python 3.11 で `black --check scripts/ tests/` を1回実行します。
    止まった試験で実行機を6時間占有しないよう、ci.yml の試験ジョブは30分で打ち切ります（Windows の試験ジョブは直近30回で中央値約7分、最長約12分）。試験が1件で300秒を超えると、CI の `PYTEST_ADDOPTS` で設定した pytest の `faulthandler_timeout` が全スレッドのスタックをログへ書き出し、どこで止まったかを打ち切りの前に残します。
-   リポジトリ方針の検査には `requirements-tools.txt` の SHA-256 で固定した同梱 wheel を使います。Ubuntu / Python 3.11 の検査は専用ワークフロー、Ubuntu と Windows の Python 3.13 は互換性ジョブが担当します。 通常のUbuntu / Python 3.11 互換性ジョブでは wheel を事前導入せず、wheel 自体の試験が必要なときは試験が一時環境に導入します。
+   Gitで追跡中のファイルと無視対象の重複は、[リポジトリ方針の検査](#ciの検査責務と比較計測)で確認します。
    秘密情報検査の試験は本物の gitleaks を要るため、各ジョブ（Windows・macOS を含む）は最初に `scripts/install_pinned_gitleaks.py` で `references/gitleaks-pins.json` の版（preflight-gate と同じ 8.30.1）を入れる。OS ごとの配布物の SHA-256 と、取り出した本体の SHA-256 の両方が固定値と一致したときだけ置き、合わなければジョブを止める。  
    workflow の一覧は `jobs` の外では block 形式、matrix は `include` 形式で書く。consistency gate の Action 参照読み取り器は流れ形式やスカラーの列を読まずに免除を断るため、こう書かないと Dependabot の Action SHA 更新が関連 docs 不足で止まる。
 5. **発火は skill 遵守前提**  
@@ -333,6 +333,8 @@ FontDescriptorから参照されるCIDSetは最大65,536 CIDのbit表として�
 
 ## CIの検査責務と比較計測
 
-Linux/Python 3.11のrepository policy検査は専用の `ai-ratchet-gate` ジョブで一度実行する。Linux/Python 3.13とWindows/Python 3.13では互換性を検査し、Mac/Python 3.9を含む既存テストジョブも維持する。文字列検査は `main(argv)` を同じprocessで呼び、代表的なCLI境界と別実装の指定は外部processで確認する。
+Gitで追跡中のファイルと無視対象を、[共通のスクリプト](../scripts/check_tracked_ignored.py)で照合します。Linux の Python 3.11 では必須の `ratchet` ジョブが実行します。Linux と Windows の Python 3.13 では、選択された互換性ジョブで実行します。Git と Python の標準ライブラリだけを使います。
+
+文字列検査は `main(argv)` を同じプロセスで呼び、代表的なCLIの呼び出しと別実装の指定は外部プロセスで確認します。
 
 通常CIでは関連するテストだけを選ぶ。同じ条件で各5回の比較を追加するのは、PRの新しい実行に `ci-benchmark` ラベルが付いている場合のLinux/Python 3.11だけである。計測方法と対象範囲は[テスト実行負荷の説明](test-efficiency.md)を参照する。

@@ -16,7 +16,7 @@ python scripts/readiness_scan.py --repo /path/to/your-repo
 
 調べたいリポジトリは、このツールとは別の場所にあってかまいません。中身は読むだけで、書き換えません。
 
-**開発・テスト・CI**では `pip install -e ".[test]"` が必要です。手順は [CONTRIBUTING.md](../CONTRIBUTING.md) を参照してください。
+開発と互換性テストでは `python -m pip install -e ".[test]"` で依存を入れます。[開発手順](../CONTRIBUTING.md)
 
 ### PRレビューの収束確認
 
@@ -145,11 +145,17 @@ python scripts/readiness_scan.py --repo PATH --intent configure_settings \
 
 このリポジトリ自身は `enforce` に固定し、CIで毎回検査しています（ubuntu は Python 3.11・3.13、Windows は 3.13、macOS は 3.9）。設定を消したり段階を下げたりすると、CIが失敗します。設定例は [リポジトリ整合性ゲート](repository-consistency-gate.md)、設計判断は [ADR一覧](adr/README.md)、実行環境は [docs/runtime-support.md](runtime-support.md) です。
 
-加えて、trackedなのにignore対象でもあるpathの新規増加は、原本のまま同梱したrelease wheelとSHA-256を`requirements-tools.txt`で固定した `ai-ratchet-gate` v0.1.1とreview済みbaselineを使ってPython 3.11以上の全CI job（ubuntuとWindows）で止めます。baselineの作成・拡大・縮小は人間レビュー対象です。
+このリポジトリの `ratchet` チェックは、Git が無視対象にしているファイルを追跡していると失敗します。[検査と該当ファイルの確認方法](architecture.md#このリポジトリの設定)
+
+## 名義の設定
+
+通常の検査で `identity_gate` が `private_patterns_not_configured` を返したら、検査対象の外にUTF-8のJSONファイルを用意し、環境変数 `PREFLIGHT_PRIVATE_PATTERNS_FILE` にその絶対パスを設定します。`allow_emails` には公開を許可したメールを、`allow_names` には対応する表示名を登録します。承認された名義の一覧を使い、非公開設定はリポジトリの外で管理します。
+
+通常の検査で公開名簿を使う場合は `--allowed-identities` にレビュー済みのJSONを指定できます。[名簿の形式](../references/public-commit-identities.json)では、作者と記録者の両方に使える名義と、記録者だけに使える名義を分けています。`--intent` で送信や公開の前に確認する場合は、次の非公開設定も必要です。
 
 持ち主の個人名義を人に書かせずに照合する `scripts/local_identity_guard.py` の使い方は [docs/local-identity-guard.md](local-identity-guard.md) を参照してください。
 
-名義・コミット本文の `identity_gate` も必須判定です。非公開設定 `PREFLIGHT_PRIVATE_PATTERNS_FILE` または `PREFLIGHT_PRIVATE_PATTERNS` が欠ければ停止します。型・正規表現・入力ファイルが不正な場合は、値を出さず検査不能として止めます。通常は全参照、差分操作は指定した比較元以降の全コミットを検査します。リリース時の `--identity-base-ref` は名義だけを今回範囲へ限定し、本文の全参照検査を狭めません。設定や個人名義をプルリクエスト・チャットへ貼らないでください。
+CIのシークレットなどでJSONを直接渡すときは `PREFLIGHT_PRIVATE_PATTERNS` を使います。型・正規表現・入力ファイルが不正な場合は、値を出さずに検査を止めます。通常は全参照、差分操作は指定した比較元以降の全コミットを検査します。リリース時の `--identity-base-ref` で名義の比較範囲を指定しても、コミット本文は全参照で検査します。
 
 `REDACTED`という伏せ字は、作者・コミッター等の登録名義として拒否します（共著者行の伏せ字も止めます）。ログの伏せ字表示と、Gitに保存する名義は別です。非公開設定の`deny_email_sha256s`には、メールを前後の空白除去・大小文字の正規化後にSHA-256へ変換した値を登録できます。禁止メールの判定は許可リストより優先し、表示名を変えても拒否します。ハッシュは匿名性の保証ではなく、公開設定へ個人の照合値を載せないための入力形式です。禁止リスト自体も非公開で管理してください。
 

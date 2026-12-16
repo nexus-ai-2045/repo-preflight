@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-POLICY_COMMAND = "python -m ai_ratchet_gate --repo ."
+POLICY_COMMAND = "python scripts/check_tracked_ignored.py"
 BENCHMARK_CONDITION = (
     "github.event_name == 'pull_request' && matrix.python-version == '3.11' && "
     "contains(github.event.pull_request.labels.*.name, 'ci-benchmark')"
@@ -22,6 +22,31 @@ BENCHMARK_CONDITION = (
 
 def _workflow(name):
     return yaml.safe_load((ROOT / ".github/workflows" / name).read_text("utf-8"))
+
+
+def test_tracked_ignore_gate_uses_git_without_a_baseline(tmp_path):
+    def run_gate():
+        return subprocess.run(
+            [sys.executable, ROOT / "scripts/check_tracked_ignored.py"],
+            cwd=tmp_path,
+            capture_output=True,
+        )
+
+    subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text("*.log\n!allowed.log\n", encoding="utf-8")
+    ignored = "private file.log"
+    for name in (ignored, "allowed.log"):
+        (tmp_path / name).write_text("fixture", encoding="utf-8")
+    subprocess.run(["git", "add", "allowed.log"], cwd=tmp_path, check=True)
+    assert run_gate().returncode == 0
+
+    subprocess.run(["git", "add", "-f", ignored], cwd=tmp_path, check=True)
+    blocked = run_gate()
+    assert blocked.returncode == 1
+    assert ignored.encode() not in blocked.stdout + blocked.stderr
+
+    (tmp_path / ".git" / "index").write_bytes(b"invalid index")
+    assert run_gate().returncode == 2
 
 
 def test_workflow_routes_each_test_job_through_the_scope():

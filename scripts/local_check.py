@@ -759,7 +759,7 @@ def build_steps(repo: Path, mode: str, base: str) -> list[tuple[str, list[str]]]
     readme = [py, "scripts/readme_release_gate.py", "--repo", ".", "--json"]
     if mode != "quick":
         steps += [
-            ("ai_ratchet_gate", [py, "-m", "ai_ratchet_gate", "--repo", "."]),
+            ("tracked_ignored", [py, "scripts/check_tracked_ignored.py"]),
             ("runtime_smoke", [py, "scripts/runtime_smoke.py", "--repo", "."]),
             ("readme_release_gate", readme),
         ]
