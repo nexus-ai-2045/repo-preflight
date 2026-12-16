@@ -461,7 +461,9 @@ fi
     )
     probe.chmod(0o755)
     result = run_scan(
-        tmp_path, origin, extra_env={"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+        tmp_path,
+        origin,
+        extra_env={"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
     )
     assert (tmp_path / "overlap").exists()
     assert len(list(tmp_path.glob("repo-*.started"))) == 5
