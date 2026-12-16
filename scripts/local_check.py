@@ -200,7 +200,7 @@ def select_tests(repo: Path, files: list[str], config: dict) -> dict:
                 fnmatch.fnmatchcase(name, pattern) for pattern in rule["changes"]
             ):
                 continue
-            if "toml_only_keys" in rule:
+            if "toml_only_keys" in rule or "toml_other_tests" in rule:
                 unresolved.append(
                     {
                         "file": name,
@@ -344,6 +344,8 @@ def _toml_scoped_config(repo: Path, files: list[str], config: dict, base_oid: st
         if not isinstance(rule, dict):
             raise ValueError("rules require objects")
         if "toml_only_keys" not in rule:
+            if "toml_other_tests" in rule:
+                raise ValueError("toml_other_tests requires toml_only_keys")
             effective["rules"].append(rule)
             continue
         keys = rule["toml_only_keys"]
@@ -357,6 +359,16 @@ def _toml_scoped_config(repo: Path, files: list[str], config: dict, base_oid: st
             )
         ):
             raise ValueError("toml_only_keys must contain dotted TOML keys")
+        other_tests = rule.get("toml_other_tests")
+        if "toml_other_tests" in rule:
+            if (
+                not isinstance(other_tests, list)
+                or not other_tests
+                or not all(isinstance(item, str) for item in other_tests)
+            ):
+                raise ValueError("toml_other_tests must be a nonempty list of paths")
+            for pattern in other_tests:
+                dependencies.safe_relative(repo, pattern)
         patterns = rule.get("changes")
         if (
             not isinstance(patterns, list)
@@ -448,14 +460,17 @@ def _toml_scoped_config(repo: Path, files: list[str], config: dict, base_oid: st
             except (ImportError, ValueError, OSError, subprocess.CalledProcessError):
                 pass
             evidence.append(record)
+        scoped = dict(rule)
+        del scoped["toml_only_keys"]
+        scoped.pop("toml_other_tests", None)
         if verified:
-            effective["rules"].append(
-                {
-                    key: value
-                    for key, value in {**rule, "changes": verified}.items()
-                    if key != "toml_only_keys"
-                }
-            )
+            effective["rules"].append({**scoped, "changes": verified})
+        if other_tests:
+            other = [name for name in matches if name not in verified]
+            if other:
+                effective["rules"].append(
+                    {**scoped, "changes": other, "tests": other_tests}
+                )
     return effective, evidence
 
 

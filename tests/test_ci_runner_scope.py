@@ -50,18 +50,29 @@ def run_scope(repo, base, head):
         (("README.md", "docs/git-hooks.md"), set()),
         (("docs/cli-reference.md",), {"linux"}),
         (("scripts/windows/install.ps1", "README.md"), {"linux", "windows"}),
+        (("scripts/install.PS1", "scripts/readiness_scan.py"), {"linux", "windows"}),
+        (("tests/windows/test_paths.py",), {"linux", "windows"}),
+        (("tests/macos/test_hooks.py", "CHANGELOG.md"), {"linux", "macos"}),
+        (("scripts/install_runtime_skills.py",), {"linux", "windows"}),
+        (("scripts/manage_git_hooks.py",), {"linux", "macos"}),
+        (("scripts/publish_guard_hook.py",), {"linux", "windows"}),
+        (("references/gitleaks-pins.json",), {"linux", "macos", "windows"}),
+        (("docs/releases/windows-notes.md",), {"linux"}),
         (("scripts/benchmark_git_hooks.py",), {"linux", "macos"}),
         (("templates/hooks/pre-push",), {"linux", "macos", "windows"}),
         (
             ("scripts/macos/install.sh", "scripts/windows/setup.cmd"),
             {"linux", "macos", "windows"},
         ),
-        (("scripts/readiness_scan.py",), {"linux", "macos", "windows"}),
-        (("scripts/manage_git_hooks.py",), {"linux", "macos", "windows"}),
-        (("pyproject.toml",), {"linux", "macos", "windows"}),
-        (("docs/releases/v1.0.0.md",), {"linux", "macos", "windows"}),
-        (("docs/new-config.yaml",), {"linux", "macos", "windows"}),
-        (("new-unclassified-file",), {"linux", "macos", "windows"}),
+        (("scripts/readiness_scan.py",), {"linux"}),
+        (("pyproject.toml",), {"linux"}),
+        (("docs/releases/v1.0.0.md",), {"linux"}),
+        (("docs/new-config.yaml",), {"linux"}),
+        (("new-unclassified-file",), {"linux"}),
+        (
+            ("pyproject.toml", "README.md", "CHANGELOG.md", "docs/releases/v0.15.0.md"),
+            {"linux"},
+        ),
     ],
 )
 def test_platform_selection_from_event_diff(history, paths, expected):
@@ -79,10 +90,26 @@ def test_platform_selection_from_event_diff(history, paths, expected):
     } == expected
 
 
-def test_renaming_code_to_a_doc_still_tests_both_platforms(history):
+def test_renaming_code_to_a_doc_still_runs_ubuntu(history):
     repo, git, base = history
     git("mv", "common.py", "renamed.md")
     git("commit", "-qm", "rename")
+    assert run_scope(repo, base, git("rev-parse", "HEAD")) == {
+        "linux": "true",
+        "macos": "false",
+        "windows": "false",
+    }
+
+
+def test_moving_between_platforms_tests_the_old_and_new_locations(history):
+    repo, git, _ = history
+    for os_name in ("macos", "windows"):
+        (repo / "scripts" / os_name).mkdir(parents=True)
+    git("mv", "common.py", "scripts/windows/install.py")
+    git("commit", "-qm", "Windows")
+    base = git("rev-parse", "HEAD")
+    git("mv", "scripts/windows/install.py", "scripts/macos/install.py")
+    git("commit", "-qm", "macOS")
     assert set(run_scope(repo, base, git("rev-parse", "HEAD")).values()) == {"true"}
 
 

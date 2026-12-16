@@ -1,4 +1,5 @@
 import re
+import sys
 
 try:
     import tomllib
@@ -88,11 +89,18 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
         ).strip()
 
     git("init", "--quiet")
-    (tmp_path / "pyproject.toml").write_text('version = "1.2.3"\n', encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nversion = "1.2.3"\n', encoding="utf-8"
+    )
     (tmp_path / "CHANGELOG.md").write_text("## 1.2.3 - 2026-11-06\n", encoding="utf-8")
+    readme = tmp_path / "README.md"
+    current = "[**v1.2.3**](docs/releases/v1.2.3.md) · 2026-11-06 · テスト版"
+    readme.write_text(f"# Sample\n\n{current}\n", encoding="utf-8")
+    (tmp_path / "scripts").mkdir()
+    shutil.copy2(ROOT / "scripts/release_metadata.py", tmp_path / "scripts")
     notes = tmp_path / "docs/releases/v1.2.3.md"
     notes.parent.mkdir(parents=True)
-    notes.write_text("# テスト版\n\n変更内容\n", encoding="utf-8")
+    notes.write_text("# 1.2.3 テスト版\n\n変更内容\n", encoding="utf-8")
     git("add", ".")
     git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Fixture")
     expected = git("rev-parse", "HEAD")
@@ -121,6 +129,19 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
             git("-c", "tag.gpgsign=false", "tag", "-a", "v1.2.3", "-m", "Fixture")
         else:
             git("-c", "tag.gpgsign=false", "tag", "v1.2.3")
+        assert verify().returncode == 0
+        readme.write_text(
+            f"# Sample\n\n{current.replace('1.2.3','1.2.2')}\n", encoding="utf-8"
+        )
+        assert verify().returncode != 0
+        subprocess.run(
+            [sys.executable, "scripts/release_metadata.py", "--write"],
+            cwd=tmp_path,
+            env=env,
+            check=True,
+            capture_output=True,
+        )
+        assert readme.read_text(encoding="utf-8") == f"# Sample\n\n{current}\n"
         assert verify().returncode == 0
         git("tag", "-d", "v1.2.3")
     # 版が同じでも別commitを指せば通さない。

@@ -15,37 +15,63 @@ PROSE_FILES = frozenset(
 )
 
 CLI_GUIDES = frozenset({"docs/cli-reference.md", "docs/runtime-support.md"})
-POSIX_HOOK_FILES = frozenset(
-    {
-        "scripts/benchmark_git_hooks.py",
-        "tests/test_benchmark_git_hooks.py",
-    }
-)
+MACOS_FILES = {
+    "scripts/benchmark_git_hooks.py",
+    "scripts/manage_git_hooks.py",
+    "scripts/mp4_identity.py",
+    "scripts/run_git_hook.py",
+    "tests/test_benchmark_git_hooks.py",
+    "tests/test_commit_hook_templates.py",
+    "tests/test_manage_git_hooks.py",
+}
+WINDOWS_FILES = {
+    ".gitattributes",
+    "scripts/install_runtime_skills.py",
+    "scripts/publish_guard_hook.py",
+    "tests/test_adv_eol.py",
+    "tests/test_cli_utf8_stdio.py",
+    "tests/test_font_reader_platform_pin.py",
+    "tests/test_runtime_deployment.py",
+}
+SHARED_NATIVE_FILES = {
+    ".github/workflows/ci.yml",
+    "references/gitleaks-pins.json",
+    "scripts/install_pinned_gitleaks.py",
+    "scripts/media_identity.py",
+    "tests/test_hook_pin_isolation.py",
+}
 
 
 def runners_for(paths: list[str]) -> set[str]:
+    """Ubuntuを基本に、各OS固有のファイルが必要とする環境を合算する。"""
     runners = set()
     for path in paths:
         suffix = PurePosixPath(path).suffix.lower()
-        if path in CLI_GUIDES:
-            runners.add("linux")
-            continue
         if path in PROSE_FILES or (
-            path.startswith("docs/")
+            path not in CLI_GUIDES
+            and path.startswith("docs/")
             and suffix == ".md"
             and not path.startswith("docs/releases/")
         ):
             continue
-        if path in POSIX_HOOK_FILES or path.startswith(
-            ("scripts/macos/", "tests/macos/")
-        ):
-            runners.update(("linux", "macos"))
-        elif path.startswith(("scripts/windows/", "tests/windows/")) or (
-            path.startswith("scripts/") and suffix in {".ps1", ".cmd", ".bat"}
-        ):
-            runners.update(("linux", "windows"))
-        else:
+        runners.add("linux")
+        if suffix == ".md":
+            continue
+        if path in SHARED_NATIVE_FILES or path.startswith("templates/hooks/"):
             return set(ALL_RUNNERS)
+        parts = set(re.split(r"[/_.-]", path.lower()))
+        if (
+            path in MACOS_FILES
+            or parts & {"macos", "darwin"}
+            or suffix in {".command", ".applescript", ".plist", ".zsh"}
+        ):
+            runners.add("macos")
+        if (
+            path in WINDOWS_FILES
+            or parts & {"windows", "win32"}
+            or suffix in {".ps1", ".psm1", ".psd1", ".cmd", ".bat"}
+        ):
+            runners.add("windows")
     return runners
 
 
