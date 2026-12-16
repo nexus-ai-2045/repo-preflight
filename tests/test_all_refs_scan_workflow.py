@@ -112,7 +112,6 @@ def test_triggers_are_schedule_manual_and_scoped_main_push():
         "references/public-commit-identities.json",
         "references/gitleaks-pins.json",
         ".repo-preflight/identity-fixture-exceptions.txt",
-        ".repo-preflight/reviewed-synthetic-fixtures.json",
         ".repo-preflight/ratchet-baseline.json",
         ".gitleaks.toml",
     ],
@@ -134,6 +133,7 @@ def test_audit_tool_and_policy_changes_trigger_main_scan(path):
         "scripts/preferences.py",
         "scripts/github_settings_gate.py",
         "scripts/readiness_scanner_notes.py",
+        ".repo-preflight/reviewed-synthetic-fixtures.json",
         "pyproject.toml",
     ],
 )
@@ -431,6 +431,43 @@ def test_clean_branch_without_pr_is_green(tmp_path, origin):
     assert re.search(
         r"^ref \d+ 件（注釈付きタグ 0 件、検査する commit 2 件）$", result.stdout, re.M
     )
+    assert_nothing_personal(result)
+
+
+@needs_tools
+def test_parallel_refs_keep_failures_and_finish_the_last_batch(tmp_path, origin):
+    for index in range(4):
+        git(origin, "checkout", "-qb", f"probe-{index}", "main")
+        commit_file(origin, "notes.md", f"change {index}\n")
+    git(origin, "checkout", "-q", "main")
+    probe = tmp_path / "gitleaks"
+    probe.write_text(
+        """#!/bin/bash
+set -eu
+slot=$(basename "${!#}")
+touch "$RUNNER_TEMP/$slot.started"
+if [ "$slot" = repo-1 ]; then
+    for ((i=0; i<100; i++)); do
+        if [ -f "$RUNNER_TEMP/repo-2.started" ]; then
+            touch "$RUNNER_TEMP/overlap"
+            break
+        fi
+        sleep 0.05
+    done
+    exit 2
+fi
+""",
+        encoding="utf-8",
+    )
+    probe.chmod(0o755)
+    result = run_scan(
+        tmp_path, origin, extra_env={"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    )
+    assert (tmp_path / "overlap").exists()
+    assert len(list(tmp_path.glob("repo-*.started"))) == 5
+    assert result.returncode == 1
+    assert "検査 1/5" in result.stderr and "gitleaks" in result.stderr
+    assert "緑: 全 ref" not in result.stdout
     assert_nothing_personal(result)
 
 
