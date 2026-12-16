@@ -1,62 +1,50 @@
-# アーキテクチャ
+# 検査の流れと設定の置き場所
 
-## 目的
+Repo Preflight は、指定された Git リポジトリを読み、検査した範囲と停止理由を JSON で返します。検査を使う人や CI が、その結果を見て次の操作を決めます。
 
-Repo Preflightは、ローカルGit repositoryを読み取り、見せる相手を広げる判断に必要な証拠を構造化するローカルファーストのscanner兼ライフサイクルskillです。scanner自身はGitHub作成、push、visibility変更、投稿を行いません。
+## 検査の流れ
 
-## コンポーネント
+1. [CLI](../scripts/readiness_scan.py) が対象のルートと Git の参照を確定します。差分を調べる場合は比較元が先端の祖先かを確認します。
+2. 作業中のファイルと、指定範囲の履歴を調べます。秘密情報、個人パス、名義、必須文書を別々に判定します。検査できない形式や上限超過は結果に記録します。
+3. 各項目を集計し、開始時に固定した参照と再照合します。通常の検査は `repo-preflight.scan/v3` を返します。
+4. `--intent` を指定すると、[操作前の確認](../scripts/dialogue_gate.py) が必要な設定や承認を添えて `repo-preflight.dialogue/v3` を返します。送信・公開の実行と結果確認は呼び出し側が担当します。
 
-- `scripts/readiness_scan.py`: Git状態、必須文書、履歴、secret候補、個人path、作者名義、CI、originを検査するread-only CLI。v0.3 では `--intent` で操作直前の質問パケットも返す
-- `scripts/identity_gate.py`: 名義の許可リスト・コミット本文を全コミット範囲で検査する（共著者行は名簿・道具の noreply のメールだけ受け入れ、個人名義や名簿にない人のメールは止める）。個人の型は非公開設定から読み、値は出力しない。`readiness_scan.py` の `identity_gate` は必須の停止判定に含める。設定欠落・違反は `blocked`、設定不正・検査不能は `tool_error` で止め、値を出さない
-- `scripts/dialogue_gate.py`: AI向け intent 対話パケット (proposals / confirmations) を組み立てる
-- `scripts/github_settings_gate.py`: `gh api`のGETだけでGitHub Settingsを実測し、運用profileとの差分と個別変更previewを組み立てる。default branchの保護はrulesetとclassic branch protectionを累積して評価し、必須checkは直近にmergeされたPRのhead commitで照合する。Actions設定の変更案は固定bodyではなく、実行直前に取り直した現在値へ承認項目だけを重ねて1回PUTする手順で示す
-- `SKILL.md`と`references/`: 状態、承認手順、必要文書、repository catalog登録の仕様。AI自動発火トリガーを定義
-- `tests/`: 一時Git repositoryを使い、履歴secret、読取不能、壊れたGit object、非ASCII path、gitlink、intent対話などのfail-closed挙動を固定
-- `assets/`: 対象repoへ明示的に適用する文書テンプレート。scannerから自動上書きしない
-- `.github/workflows/ci.yml`: ubuntu で Python 3.11・3.13、Windows で 3.13、macOS で 3.9 の回帰試験（3.9 は test-py39 ジョブ）（ubuntu のみ `black --check scripts/ tests/` も実行。ファイル名を直書きせず、新規追加が自動で対象に入るようにしている）
+### 検査器を変更するとき
 
-## データフロー
+外部から呼ぶ入口は `scripts/readiness_scan.py` です。引数の処理、判定結果、検出規則、媒体、名義、履歴の処理を分けています。検査の合格記録には、入口と実行時に読み込んだ部品を合わせた照合値を使います。[部品の境界と照合方法](adr/0022-readiness-scan-facade-and-parts.md)
 
-```text
-AI is about to create_repo / push / open_pr / merge / configure_settings / publish / release
-  -> readiness_scan.py --intent <intent> [--repo PATH]
-  -> (optional) local scan
-  -> dialogue_gate: proposals + confirmations + guarantees/non_guarantees
-  -> agent presents numbered questions to human
-  -> human answers
-  -> agent applies only approved local fixes / settings
-  -> separate approval for the external execute step
-  -> verify
-```
+| 対象 | どこで確認するか |
+|---|---|
+| 作者・コミッター・共著者、追加行 | [名義と公開用の検査](../scripts/identity_gate.py) |
+| 文字列を組み立てた個人パス | [静的な文字列の復元](static-string-recovery.md) |
+| 画像・音声・文書の検査条件 | [形式別の対応範囲](runtime-support.md) |
+| Git の保存データを直接検査する処理 | [保存データの検査](../scripts/git_data_privacy_gate.py) |
+| 文書と実装の整合性 | [整合性検査](repository-consistency-gate.md) |
 
-素の検査だけの場合:
+## このリポジトリの設定
 
-```text
---repo PATH
-  -> resolve Git top-level
-  -> fixed-argument git subprocess
-  -> inventory + bounded blob reads
-  -> regex + metadata checks
-  -> schema v3 JSON on stdout
-```
+単発の検査は対象リポジトリを読み取ります。次の設定は Repo Preflight 自身の開発・公開に使います。利用先にこのフォルダを丸ごとコピーする手順はありません。
 
-scannerは検査対象の内容を外部送信しません。secret本文をreportへ含めず、候補ファイル位置だけを返します。
-`configure_settings`だけはGitHub APIへread-only GETを行い、`repo-preflight.github-settings-review/v1`を対話packetへ添付します。通常scanはネットワーク非依存のままです。
-保証境界 (`guarantees` / `non_guarantees`) は scan / dialogue のどちらでも同じ定義を使い、pass を公開承認と誤読させない。
-intent 対話は設定提案までで、push/PR/public の実行そのものは別承認境界に残す。
+| ファイル | 用途 |
+|---|---|
+| [`.repo-preflight/ratchet-baseline.json`](../.repo-preflight/ratchet-baseline.json) | 共通CIで許容する既存の指摘件数。現在は全項目が0件です。公開コマンドは指定の基準値ファイルがあることも確認します。 |
+| [`.repo-preflight/identity-fixture-exceptions.txt`](../.repo-preflight/identity-fixture-exceptions.txt) | Gitフックと履歴検査で使う、既知のテストデータのパスと内容の照合値。同じ名前でも内容が変われば再検査します。 |
+| [`.repo-preflight/reviewed-synthetic-fixtures.json`](../.repo-preflight/reviewed-synthetic-fixtures.json) | 公開済みの合成データを再審査した記録。明示指定された場合に限り、検査器に同梱された版と照合します。[適用条件](adr/0021-public-fixture-policy-trust.md) |
+| [`.repo-preflight-consistency.json`](../.repo-preflight-consistency.json) | README のコマンド、リンク、実装と一緒に更新する文書やテストを指定します。 |
+| [`.test-selection.json`](../.test-selection.json) | 変更ファイルに対応するテストを指定します。対応を確定できない変更はCIで停止します。 |
 
-## Trust boundary
+必須チェックの `ratchet` は、Git が追跡しているファイルと無視対象が重なると停止します。手元では `python scripts/check_tracked_ignored.py` で同じ検査を実行し、`git ls-files --cached --ignored --exclude-standard` で該当ファイルを確認できます。共通CIで過去の検出件数と比較する処理は [`preflight_ratchet.py`](../scripts/preflight_ratchet.py) が担当します。
 
-- 信頼しない入力: `--repo`で指定されたrepository、ファイル名、ファイル内容、Git履歴、remote URL、Git command output
-- 信頼する境界: ローカルPython runtime、ローカルGit executable、scannerの固定コマンド引数、実行ユーザーのfilesystem権限
-- 外部境界: GitHub Settingsは`configure_settings` intentで`gh api`から現在値を取得する。実CI結果やorganization/enterprise policyの全体は別証拠を要求する
-- 外部境界: ローカルscanner単体はGitHub状態を証明しない。明示的なreview snapshotは`gh`で
-  CI、review、inline threadをread-only取得し、期待HEADへ束縛する
-- 権限境界: scannerは読み取り専用とし、commit、push、設定変更、削除、visibility変更を実装しない
+## 検査先で起こること
 
-## 制約
+- [Gitフックの導入](git-hooks.md)を選んだ場合に、Gitの管理領域にフックと登録内容を保存します。
+- 確認事項の[表示を抑える設定](intent-dialogue-options.md)を保存すると、対象ルートに `.repo-preflight.json` ができます。
+- [共通CI](publish-and-ci-gate.md)を導入するときは、利用先のワークフローで検査器の版と基準値を指定します。
 
-- regex検出は専門secret scannerと人間レビューを置き換えない
-- 2 MBを超える履歴blobは内容検査対象外であり、別の大容量ファイル検査が必要
-- symlinkとgitlinkはリンク先を読まず、履歴objectとmetadataだけを扱う
-- GitHubのbranch保護、Security Advisories、依存関係の脆弱性、第三者素材の権利は別途確認する
+## 検査結果を使うとき
+
+ファイル名、内容、履歴、リモートURL、Gitの出力は検査対象の入力です。ローカルのPython・Git・ファイル権限と、実行する検査器の版を確認してください。[信頼する範囲と脅威](threat-model.md)
+
+通常のローカル検査だけでは、GitHub上の設定や現在のCI結果は確定しません。非公開の送信先確認や例外の適用には、GitHubの現在の状態を照会します。`configure_settings` は設定を読み取り、[変更案](../scripts/github_settings_gate.py)を提示します。PRの検査結果やレビューの照合には[専用の確認手順](cli-reference.md#prレビューの収束確認)があります。
+
+[GitHub Actions](../.github/workflows/ci.yml) は変更内容に応じて Linux の Python 3.11・3.13、Windows の Python 3.13、macOS の Python 3.9 で試験します。公開前には、ログ、ライセンス、第三者素材も人が確認します。[保証と制約](guarantees-and-limits.md)

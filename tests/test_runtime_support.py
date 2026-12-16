@@ -130,6 +130,21 @@ def test_runtime_smoke_sample_does_not_require_operator_private_policy(tmp_path)
     payload = json.loads(result.stdout)
     assert result.returncode == 0, payload
     assert "sample_policy=synthetic" in payload["notes"]
+    assert "scan_status=pass exit=0" in payload["notes"]
+    assert "open_pr_status=ready_after_confirmation exit=0" in payload["notes"]
+
+
+def test_smoke_sample_writes_only_to_its_own_repository(tmp_path, monkeypatch):
+    smoke = _load_smoke("runtime_smoke_isolated_git")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    monkeypatch.setenv("GIT_DIR", str(outside / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(outside))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(outside / "index"))
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Unrelated Author")
+    sample = smoke.make_min_repo(tmp_path)
+    assert not list(outside.iterdir())
+    assert (sample / ".git" / "index").is_file()
 
 
 def test_install_runtime_skills_portable_layout(tmp_path: Path):
@@ -681,8 +696,12 @@ def test_check_remediation_preserves_script_and_repo(tmp_path: Path):
     assert "python scripts/install_runtime_skills.py --apply" not in nxt
 
 
-def test_runtime_smoke_fails_when_scan_reports_tool_error(
-    tmp_path: Path, monkeypatch, capsys
+@pytest.mark.parametrize(
+    "status,exit_code,error",
+    [("tool_error", 2, "scan_tool_error"), ("blocked", 1, "sample_scan_failed")],
+)
+def test_runtime_smoke_rejects_unsuccessful_sample_scan(
+    tmp_path: Path, monkeypatch, capsys, status, exit_code, error
 ):
     # smoke は schema しか見ておらず、scan が tool_error (rc=2) を返しても
     # pass にしていた。「CLI 契約が揃っている」と言うなら、CLI が実行を
@@ -696,8 +715,8 @@ def test_runtime_smoke_fails_when_scan_reports_tool_error(
     def run_scan(root, *args, **kwargs):
         code, report, stderr = real_run_scan(root, *args, **kwargs)
         if report is not None and "--intent" not in args:
-            report = {**report, "status": "tool_error"}
-            code = 2
+            report = {**report, "status": status}
+            code = exit_code
         return code, report, stderr
 
     monkeypatch.setattr(module, "run_scan", run_scan)
@@ -708,7 +727,7 @@ def test_runtime_smoke_fails_when_scan_reports_tool_error(
     )
     assert module.main() == 1
     payload = json.loads(capsys.readouterr().out)
-    assert "scan_tool_error" in payload["errors"]
+    assert error in payload["errors"]
 
 
 def test_runtime_smoke_fails_when_open_pr_embedded_scan_is_tool_error(

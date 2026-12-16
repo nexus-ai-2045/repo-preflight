@@ -188,13 +188,16 @@ def test_bundled_exception_list_matches_current_files_one_per_line():
     for path, sha, reason in lines:
         if reason.startswith("歴史版 "):
             match = re.match(
-                r"^歴史版 repo-preflight source=([0-9a-f]{40}):(tests/[A-Za-z0-9._/-]+) 合成拒否負例。",
-                reason,
+                r"^歴史版 repo-preflight source=([0-9a-f]{40}):(\S+) (.+)", reason
             )
             assert match and match.group(2) == path
-            assert path.endswith(".py") and all(
-                part not in ("", ".", "..") for part in path.split("/")
-            )
+            if path == "vendor/ai_ratchet_gate-0.1.1-py3-none-any.whl":
+                assert match.group(1) == "44fdece1634d4afb355639ad465375dca5e5c868"
+                assert match.group(3).startswith("旧CI用wheel。")
+            else:
+                assert re.fullmatch(r"tests/[A-Za-z0-9._/-]+\.py", path)
+                assert match.group(3).startswith("合成拒否負例。")
+            assert all(part not in ("", ".", "..") for part in path.split("/"))
             source = match.group(1) + ":" + path
             blob = subprocess.run(
                 ["git", "-C", str(ROOT), "cat-file", "blob", source],

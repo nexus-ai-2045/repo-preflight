@@ -79,11 +79,9 @@ jobs:
         run: python -m pip install --upgrade "pip>=26.1.2"
       - if: env.RUN_LINUX_TESTS == 'true'
         run: python -m pip install -e ".[test]"
-      - if: env.RUN_LINUX_TESTS == 'true' && matrix.repository-policy
-        run: python -m pip install --require-hashes -r requirements-tools.txt
-      - name: Repository policy on the additional Python runtime
+      - name: Check tracked files against Git ignore rules
         if: env.RUN_LINUX_TESTS == 'true' && matrix.repository-policy
-        run: python -m ai_ratchet_gate --repo .
+        run: python scripts/check_tracked_ignored.py
       # ファイル名の直書きにすると、新しく足した script / test が永久に対象外になる。
       # 実際 tests/test_session_timezone.py (#47) が未整形のまま main へ入った。
       - name: Check formatting
@@ -113,7 +111,6 @@ jobs:
 
   # Mac 標準の Python 3.9 で検査とフックが動くことの保証。ruleset 必須ではない。
   # Mac はこのジョブだけで見る。3.9 は Linux でも挙動が同じだったので Mac に絞った。
-  # 保全した ai-ratchet-gate wheel と black は 3.11 以上が要るので、上のジョブで回す。
   test-py39:
     needs: scope
     if: ${{ always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.macos != 'false') }}
@@ -165,8 +162,7 @@ jobs:
         run: python scripts/install_pinned_gitleaks.py --dest "${{ runner.temp }}/gitleaks" --github-path
       - run: python -m pip install --upgrade "pip>=26.1.2"
       - run: python -m pip install -e ".[test]"
-      - run: python -m pip install --require-hashes -r requirements-tools.txt
-      - run: python -m ai_ratchet_gate --repo .
+      - run: python scripts/check_tracked_ignored.py
       # PR/merge queue: compare their base; main push: compare the preceding revision.
       # All OS/Python compatibility jobs keep their guarantees for the selected paths.
       - name: pytest (changed paths and dependency neighbors)

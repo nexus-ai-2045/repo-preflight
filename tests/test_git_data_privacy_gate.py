@@ -10,6 +10,8 @@ import sys
 
 import pytest
 
+from synthetic_paths import synthetic_home_path
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "git_data_privacy_gate.py"
 SPEC = importlib.util.spec_from_file_location("git_data_privacy_gate", SCRIPT)
 GATE = importlib.util.module_from_spec(SPEC)
@@ -17,9 +19,8 @@ SPEC.loader.exec_module(GATE)
 CANARY = "synthetic-private-token"
 EMAIL = "public-bot@example.invalid"
 NAME = "Synthetic Public Bot"
-# 合成値を分割し、テストsource自体を公開secret/path検出に一致させない。
-PUBLIC_SECRET = "ghp_" + "SyntheticCredentialNeverValid1234567890"
-PUBLIC_PATH = chr(47).join(("", "Users", "synthetic-person", "private.txt"))
+PUBLIC_SECRET = "ghp_" + hashlib.sha256(CANARY.encode()).hexdigest()[:36]
+PUBLIC_PATH = synthetic_home_path("macos", "synthetic-person/private.txt")
 
 
 class Store:
@@ -163,7 +164,14 @@ def test_clean_pass_and_hashes(store):
         "public_secret": 0,
         "public_path": 0,
     }
-    assert len(report["hashes"]) == 6
+    hashes = report["hashes"]
+    scanner = GATE._load("readiness_scan")
+    assert hashes["readiness_scan_bundle_sha256"] == scanner.scanner_bundle_sha256()
+    assert (
+        hashes["readiness_scan_sha256"]
+        == hashlib.sha256(Path(scanner.__file__).read_bytes()).hexdigest()
+    )
+    assert len(hashes) == 7
     assert report["scope"]["not_covered"] == [
         "image_pixels",
         "encrypted_content",

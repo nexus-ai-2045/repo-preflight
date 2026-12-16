@@ -1,6 +1,6 @@
 # repo-preflight Agent Rules
 
-作業前に `REPO_GOAL.md` と `.repo-operating-contracts/manifest.json` を確認する。
+作業前に [リポジトリの目的](REPO_GOAL.md) と [公開範囲](PREFLIGHT.md) を確認する。
 
 ## Repository identity
 
@@ -11,13 +11,9 @@
 
 現在会話で対象と操作を明示した人間レビューがあるまで、push、PR、release、repository visibility変更、外部送信、hook install、automation enablement、auth / secret / production設定変更を実行しない。
 
-`.repo-operating-contracts/repo-operating-hook.v1.md` は配置のみで、install / enableしていない。
-
 ## Verification
 
-```powershell
-python .repo-operating-contracts\check.py
-```
+[開発手順](CONTRIBUTING.md) に沿って `python scripts/local_check.py --base-ref origin/main` を実行する。
 
 ## 個人名義を出さない（絶対）
 
