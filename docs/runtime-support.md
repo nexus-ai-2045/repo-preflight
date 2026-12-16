@@ -30,6 +30,7 @@
 4. **クロス OS CIの定義**
    `.github/workflows/ci.yml` どおり: ubuntu-latest で Python 3.11 / 3.13、windows-latest で Python 3.13、  
    macos-latest で Python 3.9 を検証します。各環境で `PYTHONUTF8=1` を設定し、変更箇所に対応する pytest と `runtime_smoke` を実行します。
+   CIはイベントの比較元と先端から実行するOSを決めます。通常のMarkdown文書だけの変更ではOSのテストを省きます。その場合、Linuxの必須チェックは検査を省いた理由を記録して終了します。CLIとランタイムの利用ガイドはLinuxでも検査します。POSIXフックの計測コードやmacOS専用ディレクトリの変更はLinuxとmacOS、Windows専用スクリプトの変更はLinuxとWindowsで検査します。共用フックテンプレートはWindowsでも改行を検査します。共通Python、依存設定、CI設定、リリースノート、判定できない差分では全OSを使います。文書契約、公開前検査、追跡済みファイルとignoreの照合は、それぞれのワークフローで継続します。 `scripts/windows/` と `scripts/macos/` には、それぞれ `tests/windows/` と `tests/macos/` のテストを対応付けます。対応するテストがない場合はCIで停止します。
    整形規則は全環境で共通なので、Ubuntu / Python 3.11 で `black --check scripts/ tests/` を1回実行します。
    止まった試験で実行機を6時間占有しないよう、ci.yml の試験ジョブは30分で打ち切ります（Windows の試験ジョブは直近30回で中央値約7分、最長約12分）。試験が1件で300秒を超えると、CI の `PYTEST_ADDOPTS` で設定した pytest の `faulthandler_timeout` が全スレッドのスタックをログへ書き出し、どこで止まったかを打ち切りの前に残します。
    リポジトリ方針の検査には `requirements-tools.txt` の SHA-256 で固定した同梱 wheel を使います。Ubuntu / Python 3.11 の検査は専用ワークフロー、Ubuntu と Windows の Python 3.13 は互換性ジョブが担当します。 通常のUbuntu / Python 3.11 互換性ジョブでは wheel を事前導入せず、wheel 自体の試験が必要なときは試験が一時環境に導入します。
@@ -306,7 +307,7 @@ Git履歴の通常batch予算16,000,000 byteは維持します。現在の作業
 
 worktreeと到達可能なGit blobは同じdispatchを使い、blobの全path aliasもextension照合に使う。媒体はdecoder環境をlookup前に完全束縛するまでclean-pass cacheのlookup/recordを行わない。他の文書・画像のcache契約は維持する。reportにはadapter SHAと実decoder versionsを付ける。これらの証拠は利用側CIや原本参照の採用を代替しない。
 
-このCLIのPDF完全原本検査はPython 3.11以上と安全なPillow 13系を必要とするoptional機能（pypdf 7.0.0 / pdfminer.six 20260107）。個々のparser依存の上流下限が3.10でも、この実行入口でPython 3.10のPDF検査成功は保証しない。Python 3.9/3.10のcore TEXT・標準PNG契約は維持し、同環境のPDFは検査不能として停止する。原本I/Oとinitialized stream identityを束縛し、圧縮領域以外のheader・comment・free object等も検査する。既存tokenizerは位置だけに使い、文字列/hex/nameの値はpypdf primitiveが確定する。依存source hashの変化・range不整合・不完全EOF・未知filter chainは停止する。全linked xref componentを同じ原本で再読し、旧版も意味検査する。XRef streamはW/Indexとexact decoded length・完全消費を確認し、cycle/補正/partial overlapは停止する。未圧縮binaryをPDF構文として読むのではなく、raw照合とその実decoderのmetadata検査を行う。
+このCLIのPDF完全原本検査はPython 3.11以上と安全なPillow 13系を必要とするoptional機能（pypdf 7.3.1 / pdfminer.six 20260107）。個々のparser依存の上流下限が3.10でも、この実行入口でPython 3.10のPDF検査成功は保証しない。Python 3.9/3.10のcore TEXT・標準PNG契約は維持し、同環境のPDFは検査不能として停止する。原本I/Oとinitialized stream identityを束縛し、圧縮領域以外のheader・comment・free object等も検査する。既存tokenizerは位置だけに使い、文字列/hex/nameの値はpypdf primitiveが確定する。依存source hashの変化・range不整合・不完全EOF・未知filter chainは停止する。全linked xref componentを同じ原本で再読し、旧版も意味検査する。XRef streamはW/Indexとexact decoded length・完全消費を確認し、cycle/補正/partial overlapは停止する。未圧縮binaryをPDF構文として読むのではなく、raw照合とその実decoderのmetadata検査を行う。
 
 限定null互換は、xref_free_entryで明示freeかつlive xref/object streamに存在しない正確なgeneration/idだけに適用する。その他のstrict読取り失敗は維持し、元free bytesの検査と数値の適用回数を残す。mailtoは非空targetのinert metadataとして原文・percent復号を検査し、外部へ送信しない。文字列件数は既存object上限100000に整合し、2MB等の他上限は維持する。
 

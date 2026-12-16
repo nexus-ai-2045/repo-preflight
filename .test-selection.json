@@ -66,10 +66,15 @@
     {
       "changes": [
         "scripts/local_check.py",
+        "scripts/ci_runner_scope.py",
+        "tests/test_ci_runner_scope.py",
+        "tests/test_ci_policy_ownership.py",
         "scripts/local_check_dependencies.py",
         "tests/test_local_check.py",
         ".test-selection.json",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "docs/adr/0023-dependency-manifest-runs-all-tests.md",
+        "docs/adr/README.md"
       ],
       "tests": [
         "tests/test_local_check.py",
@@ -78,6 +83,7 @@
         "tests/test_gate_protection.py",
         "tests/test_identity_fixture_exceptions.py",
         "tests/test_ci_policy_ownership.py",
+        "tests/test_ci_runner_scope.py",
         "tests/test_benchmark_review_tests.py"
       ],
       "dependency_mode": "mapped"
@@ -183,12 +189,9 @@
         "vendor/**"
       ],
       "tests": [
-        "tests/test_tool_wheel.py",
-        "tests/test_guard_requirements.py",
-        "tests/test_release_metadata.py",
-        "tests/test_runtime_support.py"
+        "tests/test_*.py"
       ],
-      "dependency_mode": "supplement"
+      "dependency_mode": "mapped"
     },
     {
       "changes": [
@@ -197,6 +200,26 @@
       "tests": [
         "tests/test_readiness_scan.py",
         "tests/test_tool_traces_allowed.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        "scripts/windows/**",
+        "tests/windows/test_*.py"
+      ],
+      "tests": [
+        "tests/windows/test_*.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        "scripts/macos/**",
+        "tests/macos/test_*.py"
+      ],
+      "tests": [
+        "tests/macos/test_*.py"
       ],
       "dependency_mode": "mapped"
     },
@@ -284,6 +307,7 @@
         "scripts/type1_identity.py"
       ],
       "tests": [
+        "tests/test_ci_runner_scope.py",
         "tests/test_adv_ai_guard.py",
         "tests/test_guard_requirements.py",
         "tests/test_jpeg_identity.py",
@@ -378,6 +402,7 @@
         "scripts/benchmark_git_hooks.py"
       ],
       "tests": [
+        "tests/test_ci_runner_scope.py",
         "tests/test_benchmark_git_hooks.py"
       ],
       "dependency_mode": "mapped"
@@ -429,7 +454,8 @@
         "docs/test-efficiency.md",
         "docs/runtime-support.md",
         "scripts/install_runtime_skills.py",
-        "tests/test_runtime_deployment.py"
+        "tests/test_runtime_deployment.py",
+        "tests/test_runtime_support.py"
       ],
       "tests": [
         "tests/test_public_narrative_contract.py",

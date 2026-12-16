@@ -47,3 +47,7 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 - [ADR-0021: 公開ダミー例外の承認元を検査器へ固定する](0021-public-fixture-policy-trust.md)
 
 - [ADR-0022: readiness_scan を窓口と部品に分け、照合値を部品全体で取る](0022-readiness-scan-facade-and-parts.md) — Proposed。窓口のパスと引数を保ち、部品の読み込みから照合値を導く。
+
+- [ADR-0023: 依存ファイルの変更は、全テストへの明示の対応付けで選ぶ](0023-dependency-manifest-runs-all-tests.md) — Proposed。dependabot の PR が選択の未解決で止まらないようにする。
+
+- [ADR-0024: dependabot の PR を、日本語の題名と Python 3.9 の約束に合わせる](0024-dependabot-pr-japanese-and-python39.md) — Proposed。題名は prefix で日本語、本文の見出しだけ dependabot を免除、範囲の下限は上げない。
