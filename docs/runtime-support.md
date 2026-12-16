@@ -30,6 +30,7 @@
 4. **クロス OS CIの定義**
    `.github/workflows/ci.yml` どおり: ubuntu-latest で Python 3.11 / 3.13、windows-latest で Python 3.13、  
    macos-latest で Python 3.9 を検証します。各環境で `PYTHONUTF8=1` を設定し、変更箇所に対応する pytest と `runtime_smoke` を実行します。
+   CIはイベントの比較元と先端から実行するOSを決めます。通常のMarkdown文書だけの変更ではOSのテストを省きます。その場合、Linuxの必須チェックは検査を省いた理由を記録して終了します。CLIとランタイムの利用ガイドはLinuxでも検査します。POSIXフックの計測コードやmacOS専用ディレクトリの変更はLinuxとmacOS、Windows専用スクリプトの変更はLinuxとWindowsで検査します。共用フックテンプレートはWindowsでも改行を検査します。共通Python、依存設定、CI設定、リリースノート、判定できない差分では全OSを使います。文書契約、公開前検査、追跡済みファイルとignoreの照合は、それぞれのワークフローで継続します。
    整形規則は全環境で共通なので、Ubuntu / Python 3.11 で `black --check scripts/ tests/` を1回実行します。
    止まった試験で実行機を6時間占有しないよう、ci.yml の試験ジョブは30分で打ち切ります（Windows の試験ジョブは直近30回で中央値約7分、最長約12分）。試験が1件で300秒を超えると、CI の `PYTEST_ADDOPTS` で設定した pytest の `faulthandler_timeout` が全スレッドのスタックをログへ書き出し、どこで止まったかを打ち切りの前に残します。
    リポジトリ方針の検査には `requirements-tools.txt` の SHA-256 で固定した同梱 wheel を使います。Ubuntu / Python 3.11 の検査は専用ワークフロー、Ubuntu と Windows の Python 3.13 は互換性ジョブが担当します。 通常のUbuntu / Python 3.11 互換性ジョブでは wheel を事前導入せず、wheel 自体の試験が必要なときは試験が一時環境に導入します。

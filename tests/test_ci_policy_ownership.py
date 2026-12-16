@@ -24,6 +24,41 @@ def _workflow(name):
     return yaml.safe_load((ROOT / ".github/workflows" / name).read_text("utf-8"))
 
 
+def test_workflow_routes_each_test_job_through_the_scope():
+    workflow = _workflow("ci.yml")
+    jobs = workflow["jobs"]
+    assert set(jobs["scope"]["outputs"]) == {"linux", "macos", "windows"}
+    for name, output in (
+        ("test-py39", "macos"),
+        ("test-windows", "windows"),
+    ):
+        assert jobs[name]["needs"] == "scope"
+        assert f"needs.scope.outputs.{output} != 'false'" in jobs[name]["if"]
+        assert "always()" in jobs[name]["if"]
+        assert "needs.scope.result != 'success'" in jobs[name]["if"]
+    linux = jobs["test"]
+    assert linux["needs"] == "scope"
+    assert linux["if"] == "${{ always() && !cancelled() }}"
+    assert [r["python-version"] for r in linux["strategy"]["matrix"]["include"]] == [
+        "3.11",
+        "3.13",
+    ]
+    gate = linux["env"]["RUN_LINUX_TESTS"]
+    assert "needs.scope.outputs.linux != 'false'" in gate
+    assert "needs.scope.result != 'success'" in gate
+    assert "ci-benchmark" in gate
+    for step in linux["steps"]:
+        if step.get("name") == "Report documentation-only change":
+            assert step["if"] == "env.RUN_LINUX_TESTS == 'false'"
+        elif step.get("name") != "Matched review benchmark (explicit label)":
+            assert "env.RUN_LINUX_TESTS == 'true'" in step["if"]
+    assert "SELECTION_BASE" in str(jobs["scope"]["steps"])
+    triggers = workflow.get("on", workflow.get(True))
+    assert set(triggers) == {"pull_request", "merge_group", "push"}
+    for filters in triggers.values():
+        assert not filters or not {"paths", "paths-ignore"}.intersection(filters)
+
+
 def test_repository_policy_has_one_owner_per_supported_runtime():
     owners = []
     for name in ("ci.yml", "ai-ratchet-gate.yml"):
@@ -46,7 +81,9 @@ def test_repository_policy_has_one_owner_per_supported_runtime():
             for entry in entries:
                 for step in runs:
                     if step.get("if"):
-                        assert step["if"] == "matrix.repository-policy"
+                        assert step["if"] == (
+                            "env.RUN_LINUX_TESTS == 'true' && matrix.repository-policy"
+                        )
                         assert type(entry["repository-policy"]) is bool
                         if not entry["repository-policy"]:
                             continue
