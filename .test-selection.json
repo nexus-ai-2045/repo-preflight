@@ -19,7 +19,6 @@
         "CONTRIBUTING.md",
         "OPERATIONS.md",
         "PREFLIGHT.md",
-        "PUBLIC_READY.md",
         "README.md",
         "REPO_GOAL.md",
         "SECURITY.md"
@@ -154,7 +153,6 @@
     {
       "changes": [
         ".github/workflows/ai-ratchet-gate.yml",
-        ".ai-ratchet-gate/baseline.txt",
         ".gitattributes",
         ".gitignore",
         "scripts/check_tracked_ignored.py"
@@ -243,27 +241,12 @@
     {
       "changes": [
         ".repo-preflight-consistency.json",
-        ".repo-operating-contracts/**",
         "AGENTS.md"
       ],
       "tests": [
         "tests/test_consistency_gate.py",
         "tests/test_gate_protection.py",
         "tests/test_public_narrative_contract.py"
-      ],
-      "dependency_mode": "mapped"
-    },
-    {
-      "changes": [
-        "scripts/protected_change_decisions.py",
-        "tests/test_protected_change_decisions.py",
-        "tests/test_tool_wheel.py"
-      ],
-      "tests": [
-        "tests/test_preflight_reusable_workflow.py",
-        "tests/test_publish_gate.py",
-        "tests/test_ci_policy_ownership.py",
-        "tests/test_gate_protection.py"
       ],
       "dependency_mode": "mapped"
     },

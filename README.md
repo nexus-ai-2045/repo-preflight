@@ -80,6 +80,6 @@ python scripts/readiness_scan.py --repo /path/to/your-repo \
 
 CIは変更内容に応じて、Linux の Python 3.11・3.13、Windows の Python 3.13、macOS の Python 3.9 で検査します。開発環境は `python -m pip install -e ".[test]"` で準備します。
 
-[開発手順](CONTRIBUTING.md) · [設計と構成](docs/architecture.md) · [設計判断の記録](docs/adr/README.md) · [設定の確認](references/github-settings.md) · [運用とリリース](OPERATIONS.md)
+[開発手順](CONTRIBUTING.md) · [設計と構成](docs/architecture.md) · [設計判断の記録](docs/adr/README.md) · [登録した個人情報のCI検査](docs/private-identity-ci.md) · [設定の確認](references/github-settings.md) · [運用とリリース](OPERATIONS.md)
 
-[最新のリリース](https://github.com/nexus-ai-2045/repo-preflight/releases/latest) · [変更履歴](CHANGELOG.md) · [セキュリティ報告](SECURITY.md) · [MITライセンス](LICENSE)
+[0.15.0の変更と更新手順](docs/releases/v0.15.0.md) · [変更履歴](CHANGELOG.md) · [セキュリティ報告](SECURITY.md) · [MITライセンス](LICENSE)
