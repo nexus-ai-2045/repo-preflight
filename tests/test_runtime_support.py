@@ -147,6 +147,20 @@ def test_smoke_sample_writes_only_to_its_own_repository(tmp_path, monkeypatch):
     assert (sample / ".git" / "index").is_file()
 
 
+def test_smoke_sample_does_not_invoke_operator_hooks(tmp_path, monkeypatch):
+    smoke = _load_smoke("runtime_smoke_global_hooks")
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    hook = hooks / "pre-commit"
+    hook.write_bytes(b"#!/bin/sh\necho called > called.txt\nexit 1\n")
+    hook.chmod(0o755)
+    config = tmp_path / "global.gitconfig"
+    config.write_text(f'[core]\n  hooksPath = "{hooks.as_posix()}"\n', encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    repo = smoke.make_min_repo(tmp_path)
+    assert not (repo / "called.txt").exists()
+
+
 def test_install_runtime_skills_portable_layout(tmp_path: Path):
     home = tmp_path / "home"
     (home / ".claude" / "skills").mkdir(parents=True)

@@ -62,17 +62,21 @@ def _policy_environment(denylist: Path, identity_policy: Path):
                 os.environ[key] = value
 
 
-def _load(name: str):
+def _load(name: str, expected_sha256: str):
     # candidate の sys.path / 設定による module 選択を許さない。
     path = _SOURCE / (name + ".py")
     spec = importlib.util.spec_from_file_location("_git_data_" + name, path)
     if spec is None or spec.loader is None:
         raise GateError("bundled_module_unavailable")
+    source = path.read_bytes()
+    if hashlib.sha256(source).hexdigest() != expected_sha256:
+        raise GateError("bundled_module_changed")
     module = importlib.util.module_from_spec(spec)
     previous = sys.modules.get(spec.name)
     sys.modules[spec.name] = module
     try:
-        spec.loader.exec_module(module)
+        # 同じ時刻・サイズの古いバイトコードを使わず、照合した内容を実行する。
+        exec(compile(source, str(path), "exec", dont_inherit=True), module.__dict__)
     finally:
         if previous is None:
             sys.modules.pop(spec.name, None)
@@ -249,12 +253,20 @@ def scan_store(
                     raise GateError("unsupported_store_indirection")
             if _read(repo, "cat-file", "-t", expected_head, limit=16) != b"commit\n":
                 raise GateError("expected_head_not_commit")
-            scanner_module = _load("readiness_scan")
-            report["hashes"][
-                "readiness_scan_bundle_sha256"
-            ] = scanner_module.scanner_bundle_sha256()
-            identity = _load("identity_gate")
-            normalizer = _load("identity_normalization")
+            hashes = report["hashes"]
+            scanner_module = _load("readiness_scan", hashes["readiness_scan_sha256"])
+            if (
+                scanner_module._scanner_bundle_digests()["readiness_scan.py"]
+                != hashes["readiness_scan_sha256"]
+            ):
+                raise GateError("bundled_module_changed")
+            hashes["readiness_scan_bundle_sha256"] = (
+                scanner_module.scanner_bundle_sha256()
+            )
+            identity = _load("identity_gate", hashes["identity_gate_sha256"])
+            normalizer = _load(
+                "identity_normalization", hashes["identity_normalization_sha256"]
+            )
             with _policy_environment(denylist, identity_policy):
                 scanner = scanner_module.PrivateIdentityScan(repo, required=True)
                 if scanner.result().get("status") != "pass":

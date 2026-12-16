@@ -67,6 +67,15 @@ def run_scan(
     )
 
 
+def sample_git_environment() -> dict:
+    """一時リポジトリの作成・検査にだけ使い、利用者のフックや索引を引き継がない。"""
+    env = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    return env
+
+
 def sample_policy_environment(base: Path) -> dict:
     """一時サンプル専用の架空設定。実運用のpolicyやhomeは変更しない。"""
     denylist = base / "sample-denylist.txt"
@@ -81,7 +90,7 @@ def sample_policy_environment(base: Path) -> dict:
         ),
         encoding="utf-8",
     )
-    env = dict(os.environ)
+    env = sample_git_environment()
     env.pop("PREFLIGHT_PRIVATE_PATTERNS", None)
     env.pop("PUBLIC_IDENTITY_GUARD_SCRIPT", None)
     env["PREFLIGHT_PRIVATE_PATTERNS_FILE"] = str(policy)
@@ -199,21 +208,14 @@ def check_skill_file(path: Path, *, rel: str) -> list[str]:
 def make_min_repo(base: Path) -> Path:
     repo = base / "sample"
     repo.mkdir()
-    # フックなどから呼ばれても、サンプルのコミット先と名義は一時リポジトリに限る。
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith("GIT_")
-        or key in {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"}
-    }
+    env = sample_git_environment()
 
     def git(*args: str) -> None:
         subprocess.run(
             ["git", *args], cwd=repo, env=env, check=True, capture_output=True
         )
 
-    git("init")
-    git("config", "commit.gpgsign", "false")
+    git("init", "--template=")
     git("config", "user.name", SAMPLE_AUTHOR)
     git("config", "user.email", SAMPLE_EMAIL)
     git("remote", "add", "origin", "https://example.invalid/sample.git")

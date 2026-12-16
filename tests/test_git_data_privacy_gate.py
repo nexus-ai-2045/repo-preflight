@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import py_compile
+import shutil
 import subprocess
 import sys
 
@@ -165,7 +167,7 @@ def test_clean_pass_and_hashes(store):
         "public_path": 0,
     }
     hashes = report["hashes"]
-    scanner = GATE._load("readiness_scan")
+    scanner = GATE._load("readiness_scan", hashes["readiness_scan_sha256"])
     assert hashes["readiness_scan_bundle_sha256"] == scanner.scanner_bundle_sha256()
     assert (
         hashes["readiness_scan_sha256"]
@@ -177,6 +179,32 @@ def test_clean_pass_and_hashes(store):
         "encrypted_content",
         "unsupported_containers",
     ]
+
+
+def test_scanner_executes_the_source_identified_in_the_report(tmp_path, monkeypatch):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    for module in SCRIPT.parent.glob("*.py"):
+        shutil.copyfile(module, scripts / module.name)
+    path = scripts / "readiness_scan.py"
+    source = path.read_bytes()
+    path.write_bytes(source + b"\nMARKER = 1\n")
+    stamp = path.stat()
+    py_compile.compile(
+        str(path),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+    )
+    path.write_bytes(source + b"\nMARKER = 2\n")
+    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    monkeypatch.setattr(GATE, "_SOURCE", scripts)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    scanner = GATE._load("readiness_scan", digest)
+    assert scanner.MARKER == 2
+    assert scanner._scanner_bundle_digests()[path.name] == digest
+    path.write_bytes(source)
+    with pytest.raises(GATE.GateError, match="bundled_module_changed"):
+        GATE._load("readiness_scan", digest)
 
 
 def test_deleted_history_is_blocked(store):
@@ -294,8 +322,8 @@ def test_public_helper_failure_fails_closed_without_values(store, monkeypatch, h
     def failing(data, **kwargs):
         raise RuntimeError(PUBLIC_SECRET + PUBLIC_PATH)
 
-    def patched_load(name):
-        module = load(name)
+    def patched_load(name, expected_sha256):
+        module = load(name, expected_sha256)
         if name == "readiness_scan":
             setattr(module, helper, failing)
         return module
