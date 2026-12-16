@@ -18,8 +18,32 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  scope:
+    name: Select test runners
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.scope.outputs.linux }}
+      macos: ${{ steps.scope.outputs.macos }}
+      windows: ${{ steps.scope.outputs.windows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify event paths
+        id: scope
+        env:
+          SELECTION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          SELECTION_HEAD: ${{ github.sha }}
+        run: python3 scripts/ci_runner_scope.py --base "$SELECTION_BASE" --head "$SELECTION_HEAD"
+
   # ジョブ表示名は ruleset 必須チェック `test (3.11)` / `test (3.13)` と一致させる
   test:
+    needs: scope
+    if: ${{ always() && !cancelled() }}
+    env:
+      RUN_LINUX_TESTS: ${{ (needs.scope.result != 'success' || needs.scope.outputs.linux != 'false' || contains(github.event.pull_request.labels.*.name, 'ci-benchmark')) && 'true' || 'false' }}
     name: test (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -34,32 +58,41 @@ jobs:
           - python-version: "3.13"
             repository-policy: true
     steps:
+      - name: Report documentation-only change
+        if: env.RUN_LINUX_TESTS == 'false'
+        run: echo 'Documentation-only change; platform tests are skipped.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.RUN_LINUX_TESTS == 'true'
         with:
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: env.RUN_LINUX_TESTS == 'true'
         with:
           python-version: ${{ matrix.python-version }}
       # 秘密情報検査の試験は本物の gitleaks を要る。preflight-gate と同じ固定版を、
       # references/gitleaks-pins.json の配布物ハッシュと本体ハッシュで確かめて入れる。
       - name: Install pinned gitleaks
+        if: env.RUN_LINUX_TESTS == 'true'
         run: python scripts/install_pinned_gitleaks.py --dest "${{ runner.temp }}/gitleaks" --github-path
-      - run: python -m pip install --upgrade "pip>=26.1.2"
-      - run: python -m pip install -e ".[test]"
-      - if: matrix.repository-policy
+      - if: env.RUN_LINUX_TESTS == 'true'
+        run: python -m pip install --upgrade "pip>=26.1.2"
+      - if: env.RUN_LINUX_TESTS == 'true'
+        run: python -m pip install -e ".[test]"
+      - if: env.RUN_LINUX_TESTS == 'true' && matrix.repository-policy
         run: python -m pip install --require-hashes -r requirements-tools.txt
       - name: Repository policy on the additional Python runtime
-        if: matrix.repository-policy
+        if: env.RUN_LINUX_TESTS == 'true' && matrix.repository-policy
         run: python -m ai_ratchet_gate --repo .
       # ファイル名の直書きにすると、新しく足した script / test が永久に対象外になる。
       # 実際 tests/test_session_timezone.py (#47) が未整形のまま main へ入った。
       - name: Check formatting
-        if: matrix.python-version == '3.11'
+        if: env.RUN_LINUX_TESTS == 'true' && matrix.python-version == '3.11'
         run: python -m black --check scripts/ tests/
       # PR/merge queue: compare their base; main push: compare the preceding revision.
       # All OS/Python compatibility jobs keep their guarantees for the selected paths.
       - name: pytest (changed paths and dependency neighbors)
+        if: env.RUN_LINUX_TESTS == 'true'
         shell: bash
         env:
           REPO_PREFLIGHT_DEEP_SELF_TEST: ${{ matrix.python-version == '3.11' && '1' || '0' }}
@@ -67,6 +100,7 @@ jobs:
           SELECTION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: python scripts/local_check.py --ci --base-ref "$SELECTION_BASE" --json
       - name: runtime smoke (CLI + skill adapters)
+        if: env.RUN_LINUX_TESTS == 'true'
         run: python scripts/runtime_smoke.py --repo .
       - name: Matched review benchmark (explicit label)
         if: github.event_name == 'pull_request' && matrix.python-version == '3.11' && contains(github.event.pull_request.labels.*.name, 'ci-benchmark')
@@ -81,6 +115,8 @@ jobs:
   # Mac はこのジョブだけで見る。3.9 は Linux でも挙動が同じだったので Mac に絞った。
   # 保全した ai-ratchet-gate wheel と black は 3.11 以上が要るので、上のジョブで回す。
   test-py39:
+    needs: scope
+    if: ${{ always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.macos != 'false') }}
     name: test-py39 (macos-latest)
     runs-on: macos-latest
     timeout-minutes: 30
@@ -110,6 +146,8 @@ jobs:
         run: python scripts/runtime_smoke.py --repo .
 
   test-windows:
+    needs: scope
+    if: ${{ always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.windows != 'false') }}
     name: test-windows (3.13)
     runs-on: windows-latest
     timeout-minutes: 30
