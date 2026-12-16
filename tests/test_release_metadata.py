@@ -1,11 +1,12 @@
 import re
-import sys
 
 try:
     import tomllib
 except ImportError:  # Python 3.9/3.10 は tomli（test 依存）
     import tomli as tomllib
 from pathlib import Path
+
+from scripts.release_metadata import sync_readme
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_HEADING = re.compile(
@@ -123,6 +124,17 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
     result = verify()
     assert result.returncode != 0 and "承認済みタグ" in result.stderr
     assert git("tag", "--list") == ""
+    readme.write_text(
+        f"# Sample\n\n<!--\n{current}\n-->\n\n> {current.replace('1.2.3', '1.2.2')}\n",
+        encoding="utf-8",
+    )
+    assert "README" in verify().stderr
+    readme.write_text(f"# Sample\n\n{current}\n", encoding="utf-8")
+    history = tmp_path / "CHANGELOG.md"
+    original = history.read_text(encoding="utf-8")
+    history.write_text("## 1.2.4 - 2026-11-7\n\n" + original, encoding="utf-8")
+    assert "CHANGELOG" in verify().stderr
+    history.write_text(original, encoding="utf-8")
     # 軽量タグ・注釈付きタグとも参照先commitが一致すれば通る。
     for annotated in [False, True]:
         if annotated:
@@ -134,13 +146,7 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
             f"# Sample\n\n{current.replace('1.2.3','1.2.2')}\n", encoding="utf-8"
         )
         assert verify().returncode != 0
-        subprocess.run(
-            [sys.executable, "scripts/release_metadata.py", "--write"],
-            cwd=tmp_path,
-            env=env,
-            check=True,
-            capture_output=True,
-        )
+        sync_readme(tmp_path, write=True)
         assert readme.read_text(encoding="utf-8") == f"# Sample\n\n{current}\n"
         assert verify().returncode == 0
         git("tag", "-d", "v1.2.3")

@@ -8,6 +8,11 @@ import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
+try:
+    import tomllib
+except ImportError:
+    import tomli as tomllib
+
 OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 ALL_RUNNERS = frozenset({"linux", "macos", "windows"})
 PROSE_FILES = frozenset(
@@ -28,9 +33,11 @@ WINDOWS_FILES = {
     ".gitattributes",
     "scripts/install_runtime_skills.py",
     "scripts/publish_guard_hook.py",
+    "scripts/readiness_scan_identity.py",
     "tests/test_adv_eol.py",
     "tests/test_cli_utf8_stdio.py",
     "tests/test_font_reader_platform_pin.py",
+    "tests/test_readiness_scan.py",
     "tests/test_runtime_deployment.py",
 }
 SHARED_NATIVE_FILES = {
@@ -96,6 +103,53 @@ def event_paths(repo: Path, base: str, head: str) -> list[str] | None:
         return None
 
 
+def dependency_runners(repo: Path, base: str, head: str) -> set[str]:
+    """追加・削除した依存条件を見る。Python 3.9 の実行機は macOS だけ。"""
+
+    def requirements(ref: str):
+        raw = subprocess.check_output(
+            ["git", "--no-replace-objects", "show", f"{ref}:pyproject.toml"],
+            cwd=repo,
+            stderr=subprocess.PIPE,
+        )
+        data = tomllib.loads(raw.decode("utf-8"))
+        project = data["project"]
+        packages = set(data.get("build-system", {}).get("requires", []))
+        packages.update(project.get("dependencies", []))
+        for group in project.get("optional-dependencies", {}).values():
+            packages.update(group)
+        return project.get("requires-python"), packages
+
+    try:
+        old_python, before = requirements(base)
+        new_python, after = requirements(head)
+        runners = {"macos"} if old_python != new_python else set()
+        for requirement in before ^ after:
+            marker = requirement.partition(";")[2].lower()
+            if (
+                "win32" in marker
+                or "windows" in marker
+                or re.search(r"""['"]nt['"]""", marker)
+            ):
+                runners.add("windows")
+            if (
+                "darwin" in marker
+                or "macos" in marker
+                or re.search(r"""python(?:_full)?_version\s*(?:<|==|~=)""", marker)
+            ):
+                runners.add("macos")
+        return runners
+    except (
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        OSError,
+        subprocess.CalledProcessError,
+    ):
+        return set(ALL_RUNNERS)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path("."))
@@ -103,7 +157,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head", required=True)
     args = parser.parse_args(argv)
     paths = event_paths(args.repo, args.base, args.head)
-    runners = ALL_RUNNERS if paths is None else runners_for(paths)
+    runners = set(ALL_RUNNERS) if paths is None else runners_for(paths)
+    if paths and "pyproject.toml" in paths:
+        runners.update(dependency_runners(args.repo, args.base, args.head))
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for name in sorted(ALL_RUNNERS):
             print(f"{name}={str(name in runners).lower()}", file=output)
