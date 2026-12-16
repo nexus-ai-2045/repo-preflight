@@ -190,9 +190,6 @@ ENFORCED_BY_SETTINGS = (
     "required_review_thread_resolution",
     "strict_required_status_checks_policy",
 )
-CHANGELOG = (Path(__file__).resolve().parents[1] / "CHANGELOG.md").read_text(
-    encoding="utf-8"
-)
 
 
 def test_guide_names_exactly_the_settings_that_report_enforced_by():
@@ -210,35 +207,6 @@ def test_guide_names_exactly_the_settings_that_report_enforced_by():
     for name in ("ruleset_bypass_actors", "required_status_checks"):
         assert f"`{name}`" in sentence
         assert "enforced_by" not in by_name[name]
-
-
-def test_changelog_records_the_packet_shape_changes():
-    # v0.6.0公開時にUnreleasedから移した後も、導入時の記録を検査する。
-    section = next(
-        section
-        for section in re.split(r"(?m)^## ", CHANGELOG)[1:]
-        if section.startswith(("Unreleased\n", "0.6.0 - "))
-        and "### packet の形の変化" in section
-    )
-
-    assert "### packet の形の変化" in section
-    shape = section.split("### packet の形の変化", 1)[1]
-    for needle in (
-        "{source, actor}",
-        "default_branch_ruleset",
-        "required_status_checks",
-        "recommended_value",
-        "`body`",
-        "`SEQUENCE`",
-        "`body_basis`",
-        "`body: null`",
-        "`conflicting_negated_patterns`",
-        "`derivation_unavailable_reason`",
-        "`unused_patterns`",
-        "`overly_broad_patterns`",
-        "`sources_unavailable`",
-    ):
-        assert needle in shape, needle
 
 
 def test_guide_states_that_unused_and_overly_broad_patterns_are_not_satisfied():

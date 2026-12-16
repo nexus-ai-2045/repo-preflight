@@ -6,6 +6,8 @@ except ImportError:  # Python 3.9/3.10 は tomli（test 依存）
     import tomli as tomllib
 from pathlib import Path
 
+from scripts.release_metadata import sync_readme
+
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_HEADING = re.compile(
     r"(?m)^## (?P<version>\S+) - (?P<date>\d{4}-\d{2}-\d{2})\s*$"
@@ -88,11 +90,18 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
         ).strip()
 
     git("init", "--quiet")
-    (tmp_path / "pyproject.toml").write_text('version = "1.2.3"\n', encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nversion = "1.2.3"\n', encoding="utf-8"
+    )
     (tmp_path / "CHANGELOG.md").write_text("## 1.2.3 - 2026-11-06\n", encoding="utf-8")
+    readme = tmp_path / "README.md"
+    current = "[**v1.2.3**](docs/releases/v1.2.3.md) · 2026-11-06 · テスト版"
+    readme.write_text(f"# Sample\n\n{current}\n", encoding="utf-8")
+    (tmp_path / "scripts").mkdir()
+    shutil.copy2(ROOT / "scripts/release_metadata.py", tmp_path / "scripts")
     notes = tmp_path / "docs/releases/v1.2.3.md"
     notes.parent.mkdir(parents=True)
-    notes.write_text("# テスト版\n\n変更内容\n", encoding="utf-8")
+    notes.write_text("# 1.2.3 テスト版\n\n変更内容\n", encoding="utf-8")
     git("add", ".")
     git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Fixture")
     expected = git("rev-parse", "HEAD")
@@ -115,12 +124,30 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
     result = verify()
     assert result.returncode != 0 and "承認済みタグ" in result.stderr
     assert git("tag", "--list") == ""
+    readme.write_text(
+        f"# Sample\n\n<!--\n{current}\n-->\n\n> {current.replace('1.2.3', '1.2.2')}\n",
+        encoding="utf-8",
+    )
+    assert "README" in verify().stderr
+    readme.write_text(f"# Sample\n\n{current}\n", encoding="utf-8")
+    history = tmp_path / "CHANGELOG.md"
+    original = history.read_text(encoding="utf-8")
+    history.write_text("## 1.2.4 - 2026-11-7\n\n" + original, encoding="utf-8")
+    assert "CHANGELOG" in verify().stderr
+    history.write_text(original, encoding="utf-8")
     # 軽量タグ・注釈付きタグとも参照先commitが一致すれば通る。
     for annotated in [False, True]:
         if annotated:
             git("-c", "tag.gpgsign=false", "tag", "-a", "v1.2.3", "-m", "Fixture")
         else:
             git("-c", "tag.gpgsign=false", "tag", "v1.2.3")
+        assert verify().returncode == 0
+        readme.write_text(
+            f"# Sample\n\n{current.replace('1.2.3','1.2.2')}\n", encoding="utf-8"
+        )
+        assert verify().returncode != 0
+        sync_readme(tmp_path, write=True)
+        assert readme.read_text(encoding="utf-8") == f"# Sample\n\n{current}\n"
         assert verify().returncode == 0
         git("tag", "-d", "v1.2.3")
     # 版が同じでも別commitを指せば通さない。

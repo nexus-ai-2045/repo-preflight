@@ -30,7 +30,8 @@
 4. **クロス OS CIの定義**
    `.github/workflows/ci.yml` どおり: ubuntu-latest で Python 3.11 / 3.13、windows-latest で Python 3.13、  
    macos-latest で Python 3.9 を検証します。各環境で `PYTHONUTF8=1` を設定し、変更箇所に対応する pytest と `runtime_smoke` を実行します。
-   CIはイベントの比較元と先端から実行するOSを決めます。通常のMarkdown文書だけの変更ではOSのテストを省きます。その場合、Linuxの必須チェックは検査を省いた理由を記録して終了します。CLIとランタイムの利用ガイドはLinuxでも検査します。POSIXフックの計測コードやmacOS専用ディレクトリの変更はLinuxとmacOS、Windows専用スクリプトの変更はLinuxとWindowsで検査します。共用フックテンプレートはWindowsでも改行を検査します。共通Python、依存設定、CI設定、リリースノート、判定できない差分では全OSを使います。文書契約、公開前検査、追跡済みファイルとignoreの照合は、それぞれのワークフローで継続します。 `scripts/windows/` と `scripts/macos/` には、それぞれ `tests/windows/` と `tests/macos/` のテストを対応付けます。対応するテストがない場合はCIで停止します。
+   通常のコード、依存設定、リリース情報は Ubuntu で確認します。Windows のスクリプトや junction、改行の処理を変えると Windows を、macOS 用の処理や POSIX フックを変えると macOS を追加します。両方に影響する変更、共用フックのひな形、各OSで使う gitleaks の配布設定、CI本体の定義では両方を追加します。比較元や検査対象を確定できない場合も全OSを選びます。
+   通常の説明文だけなら互換性テストを省き、Ubuntuの必須ジョブにその理由を記録します。文書と版の照合、公開前検査、Gitの追跡対象の検査はそれぞれのワークフローで実行します。[OSの選択条件](../scripts/ci_runner_scope.py) と [テストの選び方](test-efficiency.md) を参照してください。
    整形規則は全環境で共通なので、Ubuntu / Python 3.11 で `black --check scripts/ tests/` を1回実行します。
    止まった試験で実行機を6時間占有しないよう、ci.yml の試験ジョブは30分で打ち切ります（Windows の試験ジョブは直近30回で中央値約7分、最長約12分）。試験が1件で300秒を超えると、CI の `PYTEST_ADDOPTS` で設定した pytest の `faulthandler_timeout` が全スレッドのスタックをログへ書き出し、どこで止まったかを打ち切りの前に残します。
    Gitで追跡中のファイルと無視対象の重複は、[リポジトリ方針の検査](#ciの検査責務と比較計測)で確認します。

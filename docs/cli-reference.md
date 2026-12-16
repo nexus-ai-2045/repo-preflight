@@ -311,7 +311,7 @@ object属性の内容や、外部関数によるmodule namespace書換えを一�
 
 ruleの `dependency_mode: "supplement"` は必須の `tests` / `checks` を追加し、依存解析modeは決めません。他の一致ruleが無ければ `auto`、明示 `auto` が一件でもあれば `auto`、残りがすべて `mapped` の場合だけownerの完全な対応表を使います。未知modeと未解決の依存は、CIと通常の選択検査では停止し、全件実行へ切り替えません。
 
-条件付きruleの `toml_only_keys` は、Git比較元と現在のTOML構造を照合して指定field以外が同一の時だけ有効です。未評価・解析不能・他fieldの変更はmapped扱いにせず、依存変更の自動解析を維持します。
+条件付きの `toml_only_keys` は、Gitの比較元と現在のTOMLを読み、指定したキー以外が同じと確認できた場合に限り `tests` を選びます。別のキーが変わった場合や比較できない場合は、明示された `toml_other_tests` を使います。指定がなければ、従来どおり他の規則と依存解析で判定します。
 
 `base-guard` の配布と共通CIからの呼出しは廃止しました。利用先では独立workflowの削除、固定参照の更新、必須チェック設定からの除去を同じ変更単位で確認します。以前の署名判断の形式は[履歴資料](human-decision-chain.md)に残しています。
 

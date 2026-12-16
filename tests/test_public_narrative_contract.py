@@ -397,3 +397,67 @@ def test_guarantees_doc_names_both_status_vocabularies(truth):
     text = _read("docs/guarantees-and-limits.md")
     assert_contains_all(text, truth["scan_statuses"], label="guarantees scan")
     assert_contains_all(text, truth["dialogue_statuses"], label="guarantees dialogue")
+
+
+def test_github_adoption_documents_intent_dialogue_contract():
+    readme = _read("README.md")
+    assert "(docs/cli-reference.md)" in readme
+    reference = _read("docs/cli-reference.md")
+    skill = _read("SKILL.md")
+    runtime = _read("docs/runtime-support.md")
+    changelog = _read("CHANGELOG.md")
+    for text, label in (
+        (readme, "README.md"),
+        (reference, "docs/cli-reference.md"),
+        (skill, "SKILL.md"),
+        (runtime, "docs/runtime-support.md"),
+        (changelog, "CHANGELOG.md"),
+    ):
+        assert "dialogue" in text.lower() or "対話" in text, label
+        assert "--intent" in text, label
+    for intent in ("create_repo", "push", "open_pr", "merge"):
+        assert intent in skill, intent
+        assert intent in reference, intent
+    assert "repo-preflight.dialogue/v3" in reference
+    assert "GitHub を採用" in reference
+    assert "github.com のページが対話 UI" in runtime or "ページが対話 UI" in runtime
+
+
+def test_changelog_records_the_packet_shape_changes():
+    # v0.6.0公開時にUnreleasedから移した後も、導入時の記録を検査する。
+    section = next(
+        section
+        for section in re.split(r"(?m)^## ", _read("CHANGELOG.md"))[1:]
+        if section.startswith(("Unreleased\n", "0.6.0 - "))
+        and "### packet の形の変化" in section
+    )
+
+    assert "### packet の形の変化" in section
+    shape = section.split("### packet の形の変化", 1)[1]
+    for needle in (
+        "{source, actor}",
+        "default_branch_ruleset",
+        "required_status_checks",
+        "recommended_value",
+        "`body`",
+        "`SEQUENCE`",
+        "`body_basis`",
+        "`body: null`",
+        "`conflicting_negated_patterns`",
+        "`derivation_unavailable_reason`",
+        "`unused_patterns`",
+        "`overly_broad_patterns`",
+        "`sources_unavailable`",
+    ):
+        assert needle in shape, needle
+
+
+def test_m5_docs_scope_absolute_path_promise_to_gate_findings() -> None:
+    # manual entry の evidence は manifest 作成者の文をそのまま返すため、
+    # 「レポートに絶対パスを載せない」は gate が生成する finding に限定して書く。
+    for rel in ("docs/ai-constitution-entry-contract.md", "CHANGELOG.md"):
+        text = _read(rel)
+        assert "レポートにsource本文や絶対パスを載せない" not in text, rel
+        assert "レポートに source 本文と絶対パスを載せない" not in text, rel
+        assert "gate が生成する finding" in text or "gateが生成するfinding" in text
+        assert "そのまま返す" in text, rel

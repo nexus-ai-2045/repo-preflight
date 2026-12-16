@@ -1139,23 +1139,15 @@ def test_repository_contract_documents_keep_consumers(repo, document, consumer):
         "tests/test_consistency_gate.py",
     ]:
         (repo / name).write_text("DOCUMENT = " + repr(Path(document).name))
-    companions = {
-        "tests/test_runtime_support.py",
-        "tests/test_github_settings_guide.py",
-        "tests/test_ai_entry_contract.py",
-    }
-    for name in companions:
-        if not (repo / name).exists():
-            (repo / name).write_text("CONTRACT = True\n")
     plan = local_check.select_tests(repo, [document], policy)
     assert plan["status"] == "selected"
     assert consumer in plan["selected_tests"]
     if document == "CHANGELOG.md":
-        assert companions | {
+        assert set(plan["selected_tests"]) == {
             consumer,
             "tests/test_public_narrative_contract.py",
             "tests/test_consistency_gate.py",
-        } <= set(plan["selected_tests"])
+        }
 
 
 def test_mapped_conftest_cannot_hide_implicit_fixture_impact(repo):
@@ -1606,6 +1598,48 @@ def test_relative_dynamic_import_unknown_package_stays_unknown(repo):
         local_check.select_tests(repo, ["scripts/alpha.py"], {})["status"]
         == "unresolved"
     )
+
+
+@pytest.mark.parametrize(
+    "extra,full_suite",
+    [
+        ("", False),
+        ('dependencies = ["changed"]\n', True),
+        ("[tool.pytest.ini_options]\naddopts = '-q'\n", True),
+        ("not valid TOML", True),
+    ],
+)
+def test_project_version_does_not_trigger_the_dependency_suite(repo, extra, full_suite):
+    manifest = repo / "pyproject.toml"
+    manifest.write_text('[project]\nversion = "1.0"\n')
+    config = json.loads((local_check.ROOT / ".test-selection.json").read_text())
+    rules = [rule for rule in config["rules"] if "pyproject.toml" in rule["changes"]]
+    (repo / ".test-selection.json").write_text(json.dumps({"rules": rules}))
+    for rule in rules:
+        for path in rule["tests"]:
+            if "*" not in path:
+                (repo / path).touch()
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "release base")
+    manifest.write_text('[project]\nversion = "2.0"\n' + extra)
+    result = local_check.plan_tests(repo, "HEAD")
+    assert result["status"] == "selected"
+    assert "tests/test_release_metadata.py" in result["selected_tests"]
+    assert ("tests/test_alpha.py" in result["selected_tests"]) is full_suite
+    assert ("tests/test_beta.py" in result["selected_tests"]) is full_suite
+    if not full_suite:
+        assert result["selected_tests"] == ["tests/test_release_metadata.py"]
+
+
+@pytest.mark.parametrize("patterns", [[], [None], ["../outside.py"], "tests/test_*.py"])
+def test_invalid_alternate_toml_tests_are_rejected(repo, patterns):
+    rule = {
+        "changes": ["pyproject.toml"],
+        "toml_only_keys": ["project.version"],
+        "toml_other_tests": patterns,
+    }
+    with pytest.raises(ValueError):
+        local_check._toml_scoped_config(repo, [], {"rules": [rule]}, "HEAD")
 
 
 def test_toml_condition_requires_internal_base_proof(repo):

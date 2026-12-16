@@ -1344,17 +1344,6 @@ def _doc(rel: str) -> str:
     return (REPO_ROOT / rel).read_text(encoding="utf-8")
 
 
-def test_m5_docs_scope_absolute_path_promise_to_gate_findings() -> None:
-    # manual entry の evidence は manifest 作成者の文をそのまま返すため、
-    # 「レポートに絶対パスを載せない」は gate が生成する finding に限定して書く。
-    for rel in ("docs/ai-constitution-entry-contract.md", "CHANGELOG.md"):
-        text = _doc(rel)
-        assert "レポートにsource本文や絶対パスを載せない" not in text, rel
-        assert "レポートに source 本文と絶対パスを載せない" not in text, rel
-        assert "gate が生成する finding" in text or "gateが生成するfinding" in text
-        assert "そのまま返す" in text, rel
-
-
 def test_m6_argparse_errors_are_usage_on_stderr_exit_2(capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         gate.main([])

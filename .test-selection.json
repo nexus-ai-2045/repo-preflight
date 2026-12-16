@@ -128,7 +128,8 @@
         ".github/workflows/documentation-contract.yml",
         "docs/repository-consistency-gate.md",
         "scripts/check_pr_self_review.py",
-        "tests/test_gate_protection.py"
+        "tests/test_gate_protection.py",
+        "tests/test_public_narrative_contract.py"
       ],
       "tests": [
         "tests/test_ci_policy_ownership.py",
@@ -140,6 +141,7 @@
     {
       "changes": [
         ".github/workflows/release.yml",
+        "scripts/release_metadata.py",
         "tests/test_release_metadata.py"
       ],
       "tests": [
@@ -189,7 +191,6 @@
     },
     {
       "changes": [
-        "pyproject.toml",
         "requirements*.txt",
         "vendor/**"
       ],
@@ -267,10 +268,7 @@
       "tests": [
         "tests/test_release_metadata.py",
         "tests/test_public_narrative_contract.py",
-        "tests/test_consistency_gate.py",
-        "tests/test_runtime_support.py",
-        "tests/test_github_settings_guide.py",
-        "tests/test_ai_entry_contract.py"
+        "tests/test_consistency_gate.py"
       ],
       "dependency_mode": "mapped"
     },
@@ -279,14 +277,14 @@
         "pyproject.toml"
       ],
       "tests": [
-        "tests/test_release_metadata.py",
-        "tests/test_guard_requirements.py",
-        "tests/test_ci_policy_ownership.py",
-        "tests/test_runtime_support.py"
+        "tests/test_release_metadata.py"
       ],
       "dependency_mode": "mapped",
       "toml_only_keys": [
         "project.version"
+      ],
+      "toml_other_tests": [
+        "tests/test_*.py"
       ]
     },
     {
@@ -569,6 +567,17 @@
         "tests/test_scan_diagnostics.py",
         "tests/test_tool_traces_allowed.py",
         "tests/test_type1_identity.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        "docs/ai-constitution-entry-contract.md",
+        "tests/test_ai_entry_contract.py"
+      ],
+      "tests": [
+        "tests/test_ai_entry_contract.py",
+        "tests/test_public_narrative_contract.py"
       ],
       "dependency_mode": "mapped"
     }
