@@ -1,6 +1,12 @@
 # Changelog
 
-## 未リリース
+## 0.15.0 - 2026-12-17
+
+### 送信先と公開対象の確認
+
+- 空の非公開リポジトリへの初回送信で、指定した送信先と origin、GitHub上の公開範囲を確認します。
+- 公開前に確認したコミットと、実際に公開するブランチ・タグを照合します。変更があれば再確認を求めます。
+- GitHubの既定ブランチに適用される保護設定を調べ、変更案を表示します。
 
 ### 検査と導入手順の整理
 
@@ -9,7 +15,7 @@
 - 変更したファイルに応じてCIの実行環境を選びます。追跡中のファイルと無視対象の重複はGitで直接検査し、文書CIの依存をpytestに絞りました。
 - 未導入の運用契約、廃止済みの `base-guard` 専用コード、旧CI用の配布ファイルを削除しました。過去の配布物は [v0.14.0 の記録](https://github.com/nexus-ai-2045/repo-preflight/blob/v0.14.0/vendor/README.md) で確認できます。
 
-### dependabot の PR が毎回赤くならないようにする
+### Dependabot の更新範囲と日本語の題名
 
 - `.github/dependabot.yml` の pip を `versioning-strategy: increase-if-necessary` にし、範囲がすでに新しい版を許すなら下限を上げない（Python 3.9 で入らない版へ下限を上げる PR を作らない）。題名の先頭を `依存更新` にする（ADR-0024）。
 - `identity_gate.py` の PR 文面の日本語検査は、作者が `dependabot[bot]`（`type: Bot`）のときだけ「本文に日本語の見出しがない」を外す。題名の日本語と、ほかの検査は外さない。
@@ -19,11 +25,12 @@
 - `media`・`test` の pypdf を 7.0.0 から 7.3.1 に上げた。7.0.1〜7.3.1 は画像バッファ・相互参照 stream・CMap・名前付き destination などの資源上限を足す安全面の修正を含む。
 - `scripts/media_identity.py` の版の照合を 7.3.1 にし、束縛している内部実装 3 つ（`pypdf._reader`・`pypdf.generic._data_structures`・`pypdf.generic._utils`）の SHA-256 を 7.3.1 の wheel から取り直した。版や実装が違えば止める仕組み（ADR-0014）は変えない。
 
-### 依存ファイルの変更で全テストを選ぶ
+### 依存関係と版番号の変更を区別する
 
-- `.test-selection.json` の規則 11（`pyproject.toml`・`requirements*.txt`・`vendor/**`）を `dependency_mode: "mapped"`・`tests: ["tests/test_*.py"]` にした（ADR-0023）。依存ファイルだけの PR（dependabot など）が、テストの読み込み口の未解決で CI の選択段階で止まっていた。`scripts/local_check.py` は変えず、未解決なら止める動作は保つ。
+- 版番号だけを更新する場合はリリースの検査を選びます。依存関係を変えたときやTOMLを比較できなかったときは全テストを選びます。変更した他のファイルの検査も加えます。[選択の仕組み](docs/adr/0023-dependency-manifest-runs-all-tests.md)
+- README 冒頭の版、日付、変更内容、リリースノートへのリンクを同期し、PR作成時と公開直前に照合します。
 
-### 開発道具の自動の痕跡を禁止しない
+### 開発ツールの共著者行と公開名義の検査
 
 - `Co-Authored-By` の共著者行、セッション行（`Claude-Session` など）、Claude・Codex・Cursor・ChatGPT の作業・セッションURL、PR本文の署名は、検査で止めない（2026-11-20 所有者決定）。個人名義の検査は緩めない。
 - 共著者行のメールが通るのは、名簿（公開許可名義）にあるもの、道具の noreply（`users.noreply.github.com`、local 部に `noreply` / `no-reply`）、明示一覧 `TOOL_COAUTHOR_EMAILS`、予約ドメインだけ。個人メール・照合リストの個人名義・名簿にない会社メール・伏せ字・メールの形でないものは止める（文言は「名簿にないメールの形」「共同作者行が伏せ字」「共同作者行の形が不正」）。
@@ -35,6 +42,26 @@
 - 非公開設定の旧キー `reject_all_coauthors` は廃止した。登録済みの設定に残っていても読み捨てる（値は使わない）。
 - `.gitleaks.toml` のセッション行・作業URLの独自規則を削除した。既定の秘密情報の規則だけを使う。
 - `identity_gate.py` の `SESSION_TRACE_RES`・`session_trace_found` と、診断の「セッション行あり」を削除した。
+
+### readiness_scan の窓口 `scan()` を段の関数に分ける
+
+- `scripts/readiness_scan.py` の `scan()`（本体 929 行）を、9 つの段の関数（`_scan_scope_error`・`_resolve_scan_target`・`_load_scan_inputs`・`_required_documents`・`_scan_worktree`・`_scan_history`・`_collect_checks`・`_aggregate_report`・`_recheck_refs`）に分け、`scan()` の本体を段を順に呼ぶ 150 行にした（ADR-0022）。段の関数には元の文を同じ順番のまま移し、早期の return と `try` の範囲も変えていない。git で確かめた走査の対象は小さな型 `_ScanTarget` にまとめ、以後の段は書き換えない。段の関数は窓口に置くので、試験が差し替える窓口の名前は、段の中からも呼ぶ時点の値で読む。`scan()` の名前と引数、呼ぶパス・終了コード・出力の JSON は変わらない。窓口の中身が変わるので、名義検査の合格控えは 1 回だけ全部外れる。
+
+### readiness_scan の履歴と差分の検査を部品に移す
+
+- `scripts/readiness_scan.py` から、履歴の検査（`history_hits`・`fixed_history_revisions`・`changed_committed_entries`・`verified_parent_blob`・`submission_text`・`private_commit_identity_view`）と差分の検査（`diff_added_lines_have`・`comparison_parent`・`target_diff_personal_path_hits`・`_decode_scannable_text`）を部品 `scripts/readiness_scan_history.py` に移した（ADR-0022）。部品は窓口の名前を、窓口が呼ぶたびに作る `HistoryPort` から読む。`HistoryPort` は `GitPort` を継ぎ、属性を読んだ時点の窓口の値（`run`・`fixed_history_revisions`・`text_has`・`SECRET_PATTERNS`・`_HISTORY_BATCH_BUDGET_BYTES` など）を返すので、試験が窓口の名前を差し替えても部品の奥まで届く。窓口には同じ引数の薄い関数が残る。呼ぶパス・引数・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
+
+### readiness_scan の名義の判定と控えを部品に移す
+
+- `scripts/readiness_scan.py` から、登録済み個人情報の本文検査（`PrivateIdentityScan` の `check`・`label_status`・`record_location`・`result` など）・合格の控え（`IdentityScanCache` と `IDENTITY_SCAN_CACHE_VERSION` などの定数）・コミットの名義の行の判定（`_is_coauthor_line`・`_coauthor_line_blocked`・`_identity_line_mismatch`・`_identity_line_allowed`・`effective_identity`）・`normalized_personal_path_matches`・`_guard_worktree_parent_components` を部品 `scripts/readiness_scan_identity.py` に移した（ADR-0022）。`PrivateIdentityScan` は、環境変数・同梱 file・provider の実行を受け持つ `__init__` だけを窓口の派生クラスに残し、本文の判定は部品の基底クラスが持つ。部品は窓口の判定（媒体の種類・秘密情報の規則・報告名の伏せ方）を、派生クラスの `IdentityPort` から呼ぶたびに読む。控えは、環境変数・`_scanner_source_sha256`・版の照会を窓口から関数として受け取り、変更前と同じ時点で呼ぶ。`identity_gate.py` と `identity_normalization.py` の読み込みは窓口に残る。呼ぶパス・引数・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
+
+### readiness_scan の媒体の判定を部品に移す
+
+- `scripts/readiness_scan.py` から、媒体の種類の判定（`media_kind`・`media_candidate`）・`.cmo3` の展開（`cmo3_contents_xml`）・履歴の媒体メタデータ検査（`_inspect_history_media`・`_metadata_media_names`）・コミット済み媒体の一覧（`changed_committed_media_entries`）を部品 `scripts/readiness_scan_media.py` に移した（ADR-0022）。部品は git を直接呼ばず、窓口が呼ぶたびに作る `GitPort` を引数で受け取る。`GitPort.run_subprocess` は、呼ばれた時点の窓口の `run_subprocess` へ転送するので、試験が窓口の名前を差し替えても部品の奥まで届く。兄弟ファイルの読み込み（`media_metadata.py`・`media_identity.py`・`caff_archive.py`）と、試験が差し替える `CMO3_MAX_XML_BYTES`・`_MEDIA_METADATA_DECODED_BUDGET_BYTES` は窓口に残り、呼ぶたびに部品へ渡す。呼ぶパス・引数・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
+
+### readiness_scan の引数と対話入力を部品に移す
+
+- `scripts/readiness_scan.py` から、引数の定義・検査オプションの解決・対話入力・`ScanOptions` を部品 `scripts/readiness_scan_cli.py` に移した（ADR-0022）。部品は兄弟ファイルを読まないので、窓口の `build_parser`・`resolve_options`・`collect_interactive_options` が、`dialogue_gate` を読み込む関数と境界文を作る関数を渡す薄い関数として同じ名前・同じ引数で残る。呼ぶパス・引数・`--help` の出力・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
 
 ## 0.14.0 - 2026-11-14
 
@@ -60,26 +87,6 @@
 - optional の `media`・`test` 依存の pypdf を 6.21.4 から 7.0.0 に上げた。PDF 検査が束縛する pypdf の内部実装の source hash（`_reader`・`generic._data_structures`・`generic._utils`）も新しい版に合わせた。pdfminer の hash は変わらない。
 - pypdf 7 で削除されたモジュール定数 `pypdf.filters.ZLIB_MAX_OUTPUT_LENGTH` の代わりに、`pypdf.overwrite_configuration(zlib_maximum_output_length=...)` で Flate 展開の上限を同じ値に設定する。
 - pypdf 7.0.0 は Python 3.10 以上を要するので、両方の依存に `python_version >= '3.10'` を付けた。Python 3.9 の PDF 検査はこれまでどおり dependency unavailable で止まる。3.9 では pypdf で合成 PDF を作るテストを飛ばす。3.9 で止まることの確認は、pypdf を読み込まずに走る試験に分けて残した。
-
-### readiness_scan の窓口 `scan()` を段の関数に分ける
-
-- `scripts/readiness_scan.py` の `scan()`（本体 929 行）を、9 つの段の関数（`_scan_scope_error`・`_resolve_scan_target`・`_load_scan_inputs`・`_required_documents`・`_scan_worktree`・`_scan_history`・`_collect_checks`・`_aggregate_report`・`_recheck_refs`）に分け、`scan()` の本体を段を順に呼ぶ 150 行にした（ADR-0022）。段の関数には元の文を同じ順番のまま移し、早期の return と `try` の範囲も変えていない。git で確かめた走査の対象は小さな型 `_ScanTarget` にまとめ、以後の段は書き換えない。段の関数は窓口に置くので、試験が差し替える窓口の名前は、段の中からも呼ぶ時点の値で読む。`scan()` の名前と引数、呼ぶパス・終了コード・出力の JSON は変わらない。窓口の中身が変わるので、名義検査の合格控えは 1 回だけ全部外れる。
-
-### readiness_scan の履歴と差分の検査を部品に移す
-
-- `scripts/readiness_scan.py` から、履歴の検査（`history_hits`・`fixed_history_revisions`・`changed_committed_entries`・`verified_parent_blob`・`submission_text`・`private_commit_identity_view`）と差分の検査（`diff_added_lines_have`・`comparison_parent`・`target_diff_personal_path_hits`・`_decode_scannable_text`）を部品 `scripts/readiness_scan_history.py` に移した（ADR-0022）。部品は窓口の名前を、窓口が呼ぶたびに作る `HistoryPort` から読む。`HistoryPort` は `GitPort` を継ぎ、属性を読んだ時点の窓口の値（`run`・`fixed_history_revisions`・`text_has`・`SECRET_PATTERNS`・`_HISTORY_BATCH_BUDGET_BYTES` など）を返すので、試験が窓口の名前を差し替えても部品の奥まで届く。窓口には同じ引数の薄い関数が残る。呼ぶパス・引数・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
-
-### readiness_scan の名義の判定と控えを部品に移す
-
-- `scripts/readiness_scan.py` から、登録済み個人情報の本文検査（`PrivateIdentityScan` の `check`・`label_status`・`record_location`・`result` など）・合格の控え（`IdentityScanCache` と `IDENTITY_SCAN_CACHE_VERSION` などの定数）・コミットの名義の行の判定（`_is_coauthor_line`・`_coauthor_line_blocked`・`_identity_line_mismatch`・`_identity_line_allowed`・`effective_identity`）・`normalized_personal_path_matches`・`_guard_worktree_parent_components` を部品 `scripts/readiness_scan_identity.py` に移した（ADR-0022）。`PrivateIdentityScan` は、環境変数・同梱 file・provider の実行を受け持つ `__init__` だけを窓口の派生クラスに残し、本文の判定は部品の基底クラスが持つ。部品は窓口の判定（媒体の種類・秘密情報の規則・報告名の伏せ方）を、派生クラスの `IdentityPort` から呼ぶたびに読む。控えは、環境変数・`_scanner_source_sha256`・版の照会を窓口から関数として受け取り、変更前と同じ時点で呼ぶ。`identity_gate.py` と `identity_normalization.py` の読み込みは窓口に残る。呼ぶパス・引数・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
-
-### readiness_scan の媒体の判定を部品に移す
-
-- `scripts/readiness_scan.py` から、媒体の種類の判定（`media_kind`・`media_candidate`）・`.cmo3` の展開（`cmo3_contents_xml`）・履歴の媒体メタデータ検査（`_inspect_history_media`・`_metadata_media_names`）・コミット済み媒体の一覧（`changed_committed_media_entries`）を部品 `scripts/readiness_scan_media.py` に移した（ADR-0022）。部品は git を直接呼ばず、窓口が呼ぶたびに作る `GitPort` を引数で受け取る。`GitPort.run_subprocess` は、呼ばれた時点の窓口の `run_subprocess` へ転送するので、試験が窓口の名前を差し替えても部品の奥まで届く。兄弟ファイルの読み込み（`media_metadata.py`・`media_identity.py`・`caff_archive.py`）と、試験が差し替える `CMO3_MAX_XML_BYTES`・`_MEDIA_METADATA_DECODED_BUDGET_BYTES` は窓口に残り、呼ぶたびに部品へ渡す。呼ぶパス・引数・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
-
-### readiness_scan の引数と対話入力を部品に移す
-
-- `scripts/readiness_scan.py` から、引数の定義・検査オプションの解決・対話入力・`ScanOptions` を部品 `scripts/readiness_scan_cli.py` に移した（ADR-0022）。部品は兄弟ファイルを読まないので、窓口の `build_parser`・`resolve_options`・`collect_interactive_options` が、`dialogue_gate` を読み込む関数と境界文を作る関数を渡す薄い関数として同じ名前・同じ引数で残る。呼ぶパス・引数・`--help` の出力・終了コード・出力の JSON は変わらない。部品が 1 つ増えるので、名義検査の合格控えは 1 回だけ全部外れる。
 
 ### readiness_scan の出力の約束と集計を部品に移す
 
