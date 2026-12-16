@@ -2,7 +2,7 @@
 
 GitHubに送る前に、ファイルとコミット履歴からAPIキー、個人メール、端末のパスを探します。手元のリポジトリを指定して、どこを確認すればよいかを調べられます。
 
-[**v0.14.0**](docs/releases/v0.14.0.md) · 2026-11-14 · Gitフック管理と診断、検査とCIの整理
+[**v0.15.0**](docs/releases/v0.15.0.md) · 2026-12-17 · 初回送信の確認と、変更に応じたCI
 
 [手元で試す](#最短の検査) · [結果を読む](#結果の読み方) · [導入による変更](#検査先には何が増えるか) · [AIから使う](#aiエージェントから使う)
 
@@ -94,8 +94,10 @@ python scripts/readiness_scan.py --repo /path/to/your-repo \
 
 ## 開発とリリース
 
-CIは変更内容に応じて、Linux の Python 3.11・3.13、Windows の Python 3.13、macOS の Python 3.9 で検査します。開発環境は `python -m pip install -e ".[test]"` で準備します。
+通常のCIは Ubuntu（Python 3.11・3.13）で動きます。Windows 固有の変更には Windows（Python 3.13）、macOS の処理や Python 3.9 専用の依存を変えた場合は macOS（Python 3.9）を追加します。
 
-[開発手順](CONTRIBUTING.md) · [設計と構成](docs/architecture.md) · [設計判断の記録](docs/adr/README.md) · [設定の確認](references/github-settings.md) · [運用とリリース](OPERATIONS.md)
+開発環境は `python -m pip install -e ".[test]"` で準備します。
 
-[最新のリリース](https://github.com/nexus-ai-2045/repo-preflight/releases/latest) · [変更履歴](CHANGELOG.md) · [セキュリティ報告](SECURITY.md) · [MITライセンス](LICENSE)
+[開発手順](CONTRIBUTING.md) · [設計と構成](docs/architecture.md) · [設計判断の記録](docs/adr/README.md) · [登録した個人情報のCI検査](docs/private-identity-ci.md) · [設定の確認](references/github-settings.md) · [運用とリリース](OPERATIONS.md)
+
+[GitHub Releases](https://github.com/nexus-ai-2045/repo-preflight/releases) · [変更履歴](CHANGELOG.md) · [セキュリティ報告](SECURITY.md) · [MITライセンス](LICENSE)

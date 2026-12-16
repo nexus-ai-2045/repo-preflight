@@ -47,7 +47,6 @@ on:
       - "references/public-commit-identities.json"
       - "references/gitleaks-pins.json"
       - ".repo-preflight/identity-fixture-exceptions.txt"
-      - ".repo-preflight/reviewed-synthetic-fixtures.json"
       - ".repo-preflight/ratchet-baseline.json"
       - ".gitleaks.toml"
 
