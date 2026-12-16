@@ -124,3 +124,5 @@ python scripts/runtime_smoke.py --repo .
 | AI憲法の入口・設計判断 | [入口契約](docs/ai-constitution-entry-contract.md)・[ADR一覧](docs/adr/README.md) |
 
 脆弱性報告は[SECURITY.md](SECURITY.md)、ライセンスは[MIT](LICENSE)です。
+
+<!-- runner-selection docs verification -->
