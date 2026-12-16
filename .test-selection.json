@@ -66,6 +66,9 @@
     {
       "changes": [
         "scripts/local_check.py",
+        "scripts/ci_runner_scope.py",
+        "tests/test_ci_runner_scope.py",
+        "tests/test_ci_policy_ownership.py",
         "scripts/local_check_dependencies.py",
         "tests/test_local_check.py",
         ".test-selection.json",
@@ -80,6 +83,7 @@
         "tests/test_gate_protection.py",
         "tests/test_identity_fixture_exceptions.py",
         "tests/test_ci_policy_ownership.py",
+        "tests/test_ci_runner_scope.py",
         "tests/test_benchmark_review_tests.py"
       ],
       "dependency_mode": "mapped"
@@ -201,6 +205,26 @@
     },
     {
       "changes": [
+        "scripts/windows/**",
+        "tests/windows/test_*.py"
+      ],
+      "tests": [
+        "tests/windows/test_*.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        "scripts/macos/**",
+        "tests/macos/test_*.py"
+      ],
+      "tests": [
+        "tests/macos/test_*.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
         "tests/conftest.py"
       ],
       "tests": [
@@ -282,6 +306,7 @@
         "scripts/type1_identity.py"
       ],
       "tests": [
+        "tests/test_ci_runner_scope.py",
         "tests/test_adv_ai_guard.py",
         "tests/test_guard_requirements.py",
         "tests/test_jpeg_identity.py",
@@ -376,6 +401,7 @@
         "scripts/benchmark_git_hooks.py"
       ],
       "tests": [
+        "tests/test_ci_runner_scope.py",
         "tests/test_benchmark_git_hooks.py"
       ],
       "dependency_mode": "mapped"
