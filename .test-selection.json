@@ -205,6 +205,26 @@
     },
     {
       "changes": [
+        "scripts/windows/**",
+        "tests/windows/test_*.py"
+      ],
+      "tests": [
+        "tests/windows/test_*.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        "scripts/macos/**",
+        "tests/macos/test_*.py"
+      ],
+      "tests": [
+        "tests/macos/test_*.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
         "tests/conftest.py"
       ],
       "tests": [
