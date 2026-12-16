@@ -208,13 +208,16 @@ def test_dependabot_pr_still_runs_other_checks(tmp_path):
     assert _gate(repo, event) == 1
 
 
-def test_dependabot_pr_still_checks_commit_range(tmp_path):
-    repo, base, head = _repo(
-        tmp_path,
-        (DEPENDABOT_ID, GITHUB_ID),
-        (("Kasou Hito", "kasou@example.invalid"),) * 2,
-    )
+def test_dependabot_pr_still_checks_commit_range(tmp_path, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    root = _commit(repo, HUMAN_ID, HUMAN_ID, "土台")
+    outsider = ("Kasou Hito", "kasou@example.invalid")
+    base = _commit(repo, outsider, outsider, "範囲の外の変更")
+    head = _commit(repo, DEPENDABOT_ID, GITHUB_ID, "依存の更新")
     event = _event(tmp_path, base, head)
+    assert g._pr_japanese(event, str(repo)) == []
     assert (
         g.main(
             [
@@ -224,10 +227,13 @@ def test_dependabot_pr_still_checks_commit_range(tmp_path):
                 "--repo",
                 str(repo),
                 "--range",
-                f"{base}..{head}",
+                f"{root}..{head}",
                 "--pr-event",
                 event,
             ]
         )
         == 1
     )
+    err = capsys.readouterr().err
+    assert f"失敗: {base[:8]}: 作者が公開許可名義と不一致" in err
+    assert "日本語" not in err
