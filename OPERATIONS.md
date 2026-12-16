@@ -50,7 +50,7 @@ release準備では `--release` を省略しません。`readme_release_design` 
 
 ## リリース
 
-1. 版上げの PR で `pyproject.toml` の version、`CHANGELOG.md` 先頭の `## X.Y.Z - YYYY-MM-DD`（日付は JST）、リリースノート `docs/releases/vX.Y.Z.md`（1行目が `# タイトル`）をそろえて merge する。
+1. 版上げの PR で `pyproject.toml` の version、`CHANGELOG.md` 先頭の `## X.Y.Z - YYYY-MM-DD`（日付は JST）、`docs/releases/vX.Y.Z.md` の見出し `# X.Y.Z 変更内容` をそろえる。`python scripts/release_metadata.py --write` で README 冒頭の版、リンク、日付、変更内容を更新する。PR の文書検査と公開直前の両方で一致を確認する。
 2. リリース対象の main commit と版について人間レビューを受け、その commit を指す `vX.Y.Z` タグを承認済みの別手順で用意する。`v*` は保護対象であり、この workflow はタグを作成・更新せず、保護設定も変更しない。タグ作成が拒否される場合は、権限や保護設定の判断を管理者へ戻し、workflow の再実行で代替しない。
 3. Actions の `release` workflow を main で手動起動し、`version` に `X.Y.Z` を渡す。版の不一致・タグの不足・タグと実行commitの不一致があれば、ブランチ削除やRelease作成の前に止まる。軽量タグと注釈付きタグは、どちらも参照先commitを照合する。`--verify-tag` により、Release作成時のタグ自動作成も禁止する。既存Releaseは上書きしない。
 4. 通常は `delete-branches` を空欄にしてリリースし、ブランチ整理は作成結果を読み戻してから別に行う。同じ実行で削除する場合は空白区切りで指定する。対象全件の照会と開いているPRの確認が終わってから削除する。途中で削除やRelease作成が失敗しても、既に削除したブランチは自動復元されない。

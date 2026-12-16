@@ -1,10 +1,24 @@
 # Repo Preflight
 
-GitHubにコードを送る前に、APIキーや個人のメールアドレス、端末のパスが残っていないかを調べるツールです。手元のGitリポジトリを指定すると、今あるファイルと過去のコミットを検査できます。
+GitHubに送る前に、ファイルとコミット履歴からAPIキー、個人メール、端末のパスを探します。手元のリポジトリを指定して、どこを確認すればよいかを調べられます。
+
+[**v0.14.0**](docs/releases/v0.14.0.md) · 2026-11-14 · Gitフック管理と診断、検査とCIの整理
+
+[手元で試す](#最短の検査) · [結果を読む](#結果の読み方) · [導入による変更](#検査先には何が増えるか) · [AIから使う](#aiエージェントから使う)
 
 ## 目的
 
-設定ファイルからAPIキーを消しても、削除前のコミットを一緒に送ると、受け取った人はキーを読めます。Repo Preflight は、送信する履歴のどこを確認すればよいかを知らせます。
+たとえば、設定ファイルからAPIキーを消しても、削除前のコミットを送れば相手にキーが届きます。送信前に、今のファイルと過去の履歴を一緒に確認します。
+
+```mermaid
+flowchart TD
+    files["作業中のファイル"] --> scan["手元で検査"]
+    history["コミット履歴"] --> scan
+    scan -->|指摘・検査エラー| fix["場所と理由を確認"]
+    fix -->|修正して再検査| scan
+    scan -->|合格| review["人が内容と送信先を確認"]
+    review -->|承認| send["GitHubへ送信"]
+```
 
 ## 使い方
 
@@ -26,7 +40,9 @@ python scripts/runtime_smoke.py --repo .
 python scripts/readiness_scan.py --repo /path/to/your-repo
 ```
 
-**初回に `identity_gate` で止まったら**、公開を許可する名前とメールの設定を確認してください。名義の設定ファイルは検査対象の外に置き、`PREFLIGHT_PRIVATE_PATTERNS_FILE` で指定します。個人情報の照合リストも使う場合は `PUBLIC_IDENTITY_DENYLIST` に絶対パスを指定します。[名義の設定と照合範囲](docs/cli-reference.md#名義の設定)
+> **初回に `identity_gate` で止まったら**
+>
+> 公開を許可する名前とメールを設定します。設定ファイルは検査対象の外に置き、`PREFLIGHT_PRIVATE_PATTERNS_FILE` で指定してください。[名義の設定と照合範囲](docs/cli-reference.md#名義の設定)
 
 ### 結果の読み方
 
@@ -55,7 +71,7 @@ python scripts/readiness_scan.py --repo /path/to/your-repo
 
 ### AIエージェントから使う
 
-たとえば、PRを作る前に `origin/main` からの変更を確認します。操作前の検査には名義の設定と個人情報の照合リストの両方が必要です。
+PRを作る前に `origin/main` からの変更を確認する例です。名義の設定に加え、`PUBLIC_IDENTITY_DENYLIST` に個人情報の照合リストの絶対パスを指定してください。
 
 ```bash
 python scripts/readiness_scan.py --repo /path/to/your-repo \
