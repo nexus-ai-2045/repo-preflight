@@ -50,6 +50,6 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 
 - [ADR-0023: 依存関係の変更と版番号の更新でテストを選び分ける](0023-dependency-manifest-runs-all-tests.md)
 
-- [ADR-0024: dependabot の PR を、日本語の題名と Python 3.9 の約束に合わせる](0024-dependabot-pr-japanese-and-python39.md) — Proposed。題名は prefix で日本語、本文の見出しだけ dependabot を免除、範囲の下限は上げない。
+- [ADR-0024: dependabot の PR を、日本語の題名と Python 3.9 の約束に合わせる](0024-dependabot-pr-japanese-and-python39.md) — Proposed。範囲の下限は上げない。題名を prefix で日本語にし本文の見出しだけ免除する部分は ADR-0025 で置き換えた。
 
 - [ADR-0025: dependabot だけが作った依存更新の PR は、題名と本文の日本語検査を外す](0025-dependabot-only-pr-skips-japanese-metadata.md) — Proposed。作者・起こした者・全コミットの名義が dependabot のときだけ。ほかの検査は外さない。ADR-0024 の PR 文面の部分を置き換える。
