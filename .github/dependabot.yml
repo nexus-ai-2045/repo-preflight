@@ -10,6 +10,14 @@ updates:
       time: "09:00"
       timezone: "Asia/Tokyo"
     open-pull-requests-limit: 5
+    # 範囲指定（>=下限,<上限）が新しい版をもう許すなら、下限は上げない。
+    # 新しい版が Python 3.10 以上専用でも、requires-python >=3.9（Mac 標準の 3.9）の
+    # 入れ方を壊さないため（ADR-0024）。== の固定とハッシュ固定の一覧は従来どおり上げる。
+    versioning-strategy: increase-if-necessary
+    # preflight は PR 題名に日本語を求めるので、題名の先頭を日本語にする（ADR-0024）。
+    commit-message:
+      prefix: "依存更新"
+      prefix-development: "依存更新（開発）"
     # requirements-tools.txt は同梱 wheel（./vendor/…）を --hash で固定した path 依存だけを持つ。
     # Dependabot は path 依存を取得できず update_files が毎回失敗するため、走査から外す。
     # この wheel の更新は人が release wheel と SHA-256 を差し替えて行う。
@@ -25,6 +33,8 @@ updates:
       time: "09:00"
       timezone: "Asia/Tokyo"
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "依存更新"
     # nexus-ai-2045 の自前 workflow・action（ai-ratchet-gate など）は固定先を人が上げるので、ここでは上げない。
     ignore:
       - dependency-name: "nexus-ai-2045/*"
