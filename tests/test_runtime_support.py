@@ -388,17 +388,20 @@ def test_check_detects_readme_drift(tmp_path: Path):
 def test_check_is_read_only(tmp_path: Path):
     home = _fresh_home(tmp_path)
     _install(home)
-    before = {
-        p: p.read_bytes()
-        for p in sorted(home.rglob("*"))
-        if p.is_file() and not p.is_symlink()
-    }
+
+    # Windows では checkout が repo への junction になり、rglob がその先を辿る。
+    # 並列の別 worker が repo の scripts を import すると __pycache__ が増えるので、
+    # check の書き込みではない bytecode cache は比べない。
+    def snapshot() -> dict[Path, bytes]:
+        return {
+            p: p.read_bytes()
+            for p in sorted(home.rglob("*"))
+            if p.is_file() and not p.is_symlink() and "__pycache__" not in p.parts
+        }
+
+    before = snapshot()
     _check(home)
-    after = {
-        p: p.read_bytes()
-        for p in sorted(home.rglob("*"))
-        if p.is_file() and not p.is_symlink()
-    }
+    after = snapshot()
     assert before == after
 
 
