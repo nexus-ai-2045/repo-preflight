@@ -202,11 +202,7 @@ fi
 prepare() {
   local scan="$1" sha="$2"
   quiet git init -q "$scan" &&
-    quiet git -C "$target" update-ref refs/all-refs-scan/one "$sha" &&
-    quiet git -C "$target" update-ref refs/all-refs-scan/default "$DEFAULT_SHA" &&
-    quiet git -C "$scan" fetch -q --no-tags --no-write-fetch-head "$target" refs/all-refs-scan/default refs/all-refs-scan/one &&
-    quiet git -C "$target" update-ref -d refs/all-refs-scan/one &&
-    quiet git -C "$target" update-ref -d refs/all-refs-scan/default &&
+    quiet git -C "$scan" fetch -q --no-tags --no-write-fetch-head "$target" "$DEFAULT_SHA" "$sha" &&
     test -z "$(git -C "$scan" for-each-ref --format='%(refname)' 2>> "$gitlog")" &&
     quiet git -C "$scan" remote add origin "$ORIGIN_URL" &&
     quiet git -C "$scan" config core.symlinks false &&
@@ -223,21 +219,18 @@ checkout_quietly() {
     -c filter.lfs.required=false -c advice.detachedHead=false checkout -q --detach "$sha" > "$out" 2>&1 || return 1
   ! test -s "$out"
 }
-# 同じ commit を指す ref はまとめて1回だけ検査する。ログでは何番目かと ref の件数だけで示す。
-index=0
-for sha in $commits; do
-  index=$((index + 1))
-  nrefs="$(grep -cx "$sha" "$work/refs.txt" || true)"
-  where="検査 ${index}/${total}（ref ${nrefs} 件）"
-  scan="$work/repo-$index"
-  echo "== ${where}"
+# 同じ commit は一度だけ検査する。各処理の出力と Git の参照は互いに共有しない。
+root="$work"
+scan_commit() {
+  local index="$1" sha="$2" where="$3" failed=0
+  local work="$root/task-$index" scan="$root/repo-$index"
+  local gitlog="$work/git.log"
+  mkdir "$work" 2>/dev/null || return 1
   if ! prepare "$scan" "$sha"; then
     echo "赤: ${where}: 作業場を作れない ref 1 件" >&2
     failed=1
-    quiet git -C "$target" update-ref -d refs/all-refs-scan/one || true
-    quiet git -C "$target" update-ref -d refs/all-refs-scan/default || true
     rm -rf "$scan" > /dev/null 2>&1 || true
-    continue
+    return 1
   fi
   checked_out=1
   if ! checkout_quietly "$scan" "$sha"; then
@@ -263,22 +256,44 @@ for sha in $commits; do
   # 例外一覧はファイルの最新の中身の SHA256 だけを持つので、今の一覧で古い中身を見直すと必ず赤になる。
   # 監査専用入口が扱うPR #84の6行は、コミットと内容の照合がすべて一致した場合に限る。
   if ! python "$tool/scripts/ci_all_refs_identity.py" --repo "$scan" --allowed-identities "$policy" --range "$id_range" > "$work/identity.out" 2>&1; then
-    python "$work/summarize.py" issues "$work/identity.out" "${where}: identity_gate"
+    python "$root/summarize.py" issues "$work/identity.out" "${where}: identity_gate"
     failed=1
   fi
   # 秘密・個人パス・名義の件数（全履歴）。基準値はその ref の版を使い、デフォルト枝の版より緩めていれば赤。
   if [ "$checked_out" -eq 1 ] && ! python "$tool/scripts/preflight_ratchet.py" "${ratchet_args[@]}" > "$work/ratchet.out" 2>&1; then
-    python "$work/summarize.py" ratchet "$work/ratchet.out" "${where}: preflight_ratchet"
+    python "$root/summarize.py" ratchet "$work/ratchet.out" "${where}: preflight_ratchet"
     failed=1
   fi
   # 鍵。値は report にだけ伏せ字で書き、ログには規則の種類と件数だけを出す。
   report="$work/gitleaks-$index.json"
   if ! gitleaks git --no-banner --redact --log-level error --config "$tool/.gitleaks.toml" \
       --log-opts=HEAD --report-format json --report-path "$report" "$scan" > /dev/null 2>&1; then
-    python "$work/summarize.py" gitleaks "$report" "${where}: gitleaks"
+    python "$root/summarize.py" gitleaks "$report" "${where}: gitleaks"
     failed=1
   fi
   rm -rf "$scan" "$report" "$work/identity.out" "$work/ratchet.out" "$work/checkout.out" > /dev/null 2>&1 || true
+  return "$failed"
+}
+
+wait_for_batch() {
+  local pid
+  for pid in "${pids[@]}"; do
+    wait "$pid" || failed=1
+  done
+  pids=()
+}
+
+index=0
+pids=()
+for sha in $commits; do
+  index=$((index + 1))
+  nrefs="$(grep -cx "$sha" "$root/refs.txt" || true)"
+  where="検査 ${index}/${total}（ref ${nrefs} 件）"
+  echo "== ${where}"
+  scan_commit "$index" "$sha" "$where" &
+  pids+=("$!")
+  if [ "${#pids[@]}" -eq 4 ]; then wait_for_batch; fi
 done
+if [ "${#pids[@]}" -gt 0 ]; then wait_for_batch; fi
 if [ "$failed" -eq 0 ]; then echo "緑: 全 ref"; fi
 exit "$failed"
