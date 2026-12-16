@@ -12,7 +12,7 @@
 ### dependabot の PR が毎回赤くならないようにする
 
 - `.github/dependabot.yml` の pip を `versioning-strategy: increase-if-necessary` にし、範囲がすでに新しい版を許すなら下限を上げない（Python 3.9 で入らない版へ下限を上げる PR を作らない）。題名の先頭を `依存更新` にする（ADR-0024）。
-- `identity_gate.py` の PR 文面の日本語検査は、作者が `dependabot[bot]`（`type: Bot`）のときだけ「本文に日本語の見出しがない」を外す。題名の日本語と、ほかの検査は外さない。
+- `identity_gate.py` の PR の題名と本文の日本語検査は、作者と事象を起こした者がともに `dependabot[bot]`（`type: Bot`）で、PR のコミットがすべて dependabot の名義（記録者は GitHub）のときだけ外す。利用側のリポジトリで題名を日本語にする設定は要らない。人が作った PR、dependabot の枝に人がコミットを足した PR、bot を名乗る別の login は今までどおり見る。秘密情報・名義などのほかの検査は外さない（ADR-0025。ADR-0024 の本文の見出しだけ外す形を置き換えた）。
 
 ### PDF 検査の固定版を pypdf 7.3.1 に上げる
 
