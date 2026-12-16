@@ -119,12 +119,16 @@ def test_moving_between_platforms_tests_the_old_and_new_locations(history):
     assert set(run_scope(repo, base, git("rev-parse", "HEAD")).values()) == {"true"}
 
 
-def test_only_changed_platform_dependencies_add_runners(history):
+@pytest.mark.parametrize(
+    "marker",
+    ["python_version < '3.10'", "python_version in '3.9'", "'3.10' > python_version"],
+)
+def test_only_changed_platform_dependencies_add_runners(history, marker):
     repo, git, base = history
     path = repo / "pyproject.toml"
-    path.write_text("""[project]
+    path.write_text(f"""[project]
 version = "1.0"
-dependencies = ["helper==1; python_version < '3.10'", "common==1"]
+dependencies = ["helper==1; {marker}", "common==1"]
 """)
     git("add", ".")
     git("commit", "-qm", "support Python 3.9")
@@ -134,11 +138,24 @@ dependencies = ["helper==1; python_version < '3.10'", "common==1"]
     git("commit", "-qam", "common dependency")
     second = git("rev-parse", "HEAD")
     assert run_scope(repo, first, second)["macos"] == "false"
-    path.write_text(
-        path.read_text().replace("python_version < '3.10'", "sys_platform == 'win32'")
-    )
+    path.write_text(path.read_text().replace(marker, "sys_platform == 'win32'"))
     git("commit", "-qam", "replace native dependency")
     assert set(run_scope(repo, second, git("rev-parse", "HEAD")).values()) == {"true"}
+
+
+def test_adding_an_existing_media_dependency_to_the_test_extra(history):
+    repo, git, _ = history
+    path = repo / "pyproject.toml"
+    requirement = """["helper==1; python_version < '3.10'"]"""
+    base = (
+        path.read_text() + f"[project.optional-dependencies]\nmedia = {requirement}\n"
+    )
+    path.write_text(base)
+    git("commit", "-qam", "media only")
+    before = git("rev-parse", "HEAD")
+    path.write_text(base + f"test = {requirement}\n")
+    git("commit", "-qam", "also test")
+    assert run_scope(repo, before, git("rev-parse", "HEAD"))["macos"] == "true"
 
 
 @pytest.mark.parametrize("base", ["", "0" * 40, "a" * 40])

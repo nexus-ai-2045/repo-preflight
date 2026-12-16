@@ -103,6 +103,37 @@ def event_paths(repo: Path, base: str, head: str) -> list[str] | None:
         return None
 
 
+def marker_runners(condition: str, extra: str) -> set[str]:
+    from packaging.markers import Marker
+
+    marker = Marker(condition)
+    if "python_full_version" in condition or "platform_release" in condition:
+        return set(ALL_RUNNERS)
+
+    def applies(system, version, platform, machine):
+        return marker.evaluate(
+            {
+                "extra": extra,
+                "python_version": version,
+                "sys_platform": platform,
+                "platform_system": system,
+                "platform_machine": machine,
+                "os_name": "nt" if platform == "win32" else "posix",
+            }
+        )
+
+    native = set()
+    linux_313 = applies("Linux", "3.13", "linux", "x86_64")
+    if applies("Windows", "3.13", "win32", "AMD64") != linux_313:
+        native.add("windows")
+    macos = applies("Darwin", "3.9", "darwin", "arm64")
+    if macos != applies("Linux", "3.9", "linux", "x86_64") or (
+        macos and not (linux_313 or applies("Linux", "3.11", "linux", "x86_64"))
+    ):
+        native.add("macos")
+    return native
+
+
 def dependency_runners(repo: Path, base: str, head: str) -> set[str]:
     """追加・削除した依存条件を見る。Python 3.9 の実行機は macOS だけ。"""
 
@@ -114,33 +145,26 @@ def dependency_runners(repo: Path, base: str, head: str) -> set[str]:
         )
         data = tomllib.loads(raw.decode("utf-8"))
         project = data["project"]
-        packages = set(data.get("build-system", {}).get("requires", []))
-        packages.update(project.get("dependencies", []))
-        for group in project.get("optional-dependencies", {}).values():
-            packages.update(group)
+        groups = [
+            (None, data.get("build-system", {}).get("requires", [])),
+            ("", project.get("dependencies", [])),
+            *project.get("optional-dependencies", {}).items(),
+        ]
+        packages = {(group, item) for group, items in groups for item in items}
         return project.get("requires-python"), packages
 
     try:
         old_python, before = requirements(base)
         new_python, after = requirements(head)
         runners = {"macos"} if old_python != new_python else set()
-        for requirement in before ^ after:
-            marker = requirement.partition(";")[2].lower()
-            if (
-                "win32" in marker
-                or "windows" in marker
-                or re.search(r"""['"]nt['"]""", marker)
-            ):
-                runners.add("windows")
-            if (
-                "darwin" in marker
-                or "macos" in marker
-                or re.search(r"""python(?:_full)?_version\s*(?:<|==|~=)""", marker)
-            ):
-                runners.add("macos")
+        for group, requirement in before ^ after:
+            condition = requirement.partition(";")[2].strip()
+            if condition:
+                runners.update(marker_runners(condition, group or ""))
         return runners
     except (
         AttributeError,
+        ImportError,
         KeyError,
         TypeError,
         ValueError,
