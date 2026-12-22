@@ -1,0 +1,19 @@
+name: repo-preflight の置き場所
+description: uses の @ で指定した版の repo-preflight を使えるようにし、その場所を返す
+outputs:
+  root:
+    description: repo-preflight の最上位ディレクトリ（絶対パス）
+    value: ${{ steps.source.outputs.root }}
+runs:
+  using: composite
+  steps:
+    - id: source
+      shell: bash
+      env:
+        SOURCE_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        cd "$SOURCE_ACTION_PATH/../../.."
+        test -f scripts/local_check.py
+        # Windows の Git Bash では、Python が読める D:/... の形で返す
+        echo "root=$(pwd -W 2>/dev/null || pwd -P)" >> "$GITHUB_OUTPUT"

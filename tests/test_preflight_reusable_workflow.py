@@ -103,7 +103,8 @@ def fixture(tmp_path, monkeypatch):
         ROOT / "scripts/consistency_gate.py", tool / "scripts/consistency_gate.py"
     )
     text = (ROOT / ".github/workflows/preflight-gate.yml").read_text(encoding="utf-8")
-    block = text.split("        run: |\n", 1)[1]
+    step = text.split("      - name: Run preflight ratchet\n", 1)[1]
+    block = step.split("        run: |\n", 1)[1]
     # run: | の本文だけを取り出す（後ろに続く step は含めない）
     block = re.split(r"\n(?= {0,6}\S)", block, maxsplit=1)[0] + "\n"
     script = textwrap.dedent(block)
@@ -376,4 +377,4 @@ def test_repository_preflight_calls_the_gate_for_each_merge_path():
     assert "main" in events["push"]["branches"]
     preflight = workflow["jobs"]["preflight"]
     assert preflight["uses"] == "./.github/workflows/preflight-gate.yml"
-    assert preflight["with"]["preflight-ref"] == "${{ github.sha }}"
+    assert "preflight-ref" not in preflight["with"]

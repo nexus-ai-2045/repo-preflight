@@ -217,26 +217,60 @@ def test_hole3_対照_全件0の基準値を足すのは通る(
     assert _pr_adds_baseline(tmp_path, monkeypatch, ZERO) == 0
 
 
-# 4. preflight-ref は SHA 固定（既定 main は無い） --------------------------------
+# 4. 検査の版は、呼び出された workflow の commit SHA に固定（ADR-0026） ------------
 
 WORKFLOW = (ROOT / ".github/workflows/preflight-gate.yml").read_text(encoding="utf-8")
 
 
-def test_hole4_preflight_refに既定値が無く必須():
-    block = WORKFLOW.split("      preflight-ref:\n", 1)[1].split(
-        "\n      baseline:", 1
-    )[0]
-    assert "default:" not in block
-    assert "required: true" in block
+def _gate_steps():
+    import yaml
+
+    return yaml.safe_load(WORKFLOW)["jobs"]["preflight"]["steps"]
+
+
+def _step(name):
+    return next(step for step in _gate_steps() if step.get("name") == name)
+
+
+def test_hole4_検査の版は呼び出された_workflow_の_SHA_だけで決まる():
+    assert _step("Check out repo-preflight")["with"]["ref"] == "${{ job.workflow_sha }}"
+    guard = _gate_steps()[0]
+    assert guard["env"] == {
+        "WORKFLOW_SHA": "${{ job.workflow_sha }}",
+        "WORKFLOW_REF": "${{ job.workflow_ref }}",
+        "WORKFLOW_REPOSITORY": "${{ job.workflow_repository }}",
+        "PREFLIGHT_REF": "${{ inputs.preflight-ref }}",
+    }
+    # 渡された preflight-ref は照合にだけ使い、取り出す版には使わない
+    assert WORKFLOW.count("inputs.preflight-ref") == 1
 
 
 def _sha_guard():
-    m = re.search(
-        r"- name: Require pinned repo-preflight SHA\n(?:.*\n)*?\s+run: '(.+)'\n",
-        WORKFLOW,
-    )
-    assert m, "SHA を確かめる段が無い"
-    return m.group(1)
+    return _step("Resolve repo-preflight SHA from the called workflow")["run"]
+
+
+GATE = "nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml"
+
+
+def _run_guard(
+    workflow_sha,
+    preflight_ref,
+    called_ref=None,
+    workflow_repository="nexus-ai-2045/repo-preflight",
+    caller="example/caller",
+):
+    return subprocess.run(
+        [BASH, "-e", "-c", _sha_guard()],
+        env={
+            **os.environ,
+            "WORKFLOW_SHA": workflow_sha,
+            "WORKFLOW_REF": f"{GATE}@{called_ref or workflow_sha}",
+            "WORKFLOW_REPOSITORY": workflow_repository,
+            "GITHUB_REPOSITORY": caller,
+            "PREFLIGHT_REF": preflight_ref,
+        },
+        capture_output=True,
+    ).returncode
 
 
 def _working_bash():
@@ -273,29 +307,48 @@ def _working_bash():
 BASH = _working_bash()
 
 
-@pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
-@pytest.mark.parametrize("ref", ["main", "v1.0.0", "abc1234", "0" * 39, "G" * 40, ""])
-def test_hole4_枝名やタグや短いSHAは止まる(ref):
-    result = subprocess.run(
-        [BASH, "-e", "-c", _sha_guard()],
-        env={**os.environ, "PREFLIGHT_REF": ref},
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode != 0
+PINNED = "0123456789abcdef0123456789abcdef01234567"
 
 
 @pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
-def test_hole4_対照_40桁SHAは通る():
-    result = subprocess.run(
-        [BASH, "-e", "-c", _sha_guard()],
-        env={**os.environ, "PREFLIGHT_REF": "0123456789abcdef0123456789abcdef01234567"},
-    )
-    assert result.returncode == 0
+@pytest.mark.parametrize("sha", ["main", "v1.0.0", "abc1234", "0" * 39, "G" * 40, ""])
+def test_hole4_workflow_の_SHA_が読めないと止まる(sha):
+    assert _run_guard(sha, "") != 0
+    assert _run_guard(sha, sha) != 0
+
+
+@pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
+@pytest.mark.parametrize("ref", ["main", "v1.0.0", "f" * 40, PINNED[:39]])
+def test_hole4_uses_と違う_preflight_ref_は止まる(ref):
+    assert _run_guard(PINNED, ref) != 0
+
+
+@pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
+@pytest.mark.parametrize("ref", ["", PINNED])
+def test_hole4_対照_省略か同じ_SHA_は通る(ref):
+    assert _run_guard(PINNED, ref) == 0
+
+
+@pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
+@pytest.mark.parametrize(
+    "called_ref",
+    ["refs/heads/main", "refs/tags/v1.0.0", "main", PINNED[:12], "f" * 40],
+)
+@pytest.mark.parametrize("workflow_repository", ["nexus-ai-2045/repo-preflight", ""])
+def test_hole4_uses_が_SHA_でなければ止まる(called_ref, workflow_repository):
+    assert _run_guard(PINNED, "", called_ref, workflow_repository) != 0
+
+
+@pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
+def test_hole4_対照_自分のリポジトリの中で呼ぶときは枝名でよい():
+    own = "nexus-ai-2045/repo-preflight"
+    assert _run_guard(PINNED, "", "refs/pull/1/merge", own, own) == 0
+    # 両方が空なら同じリポジトリとはみなさない
+    assert _run_guard(PINNED, "", "refs/heads/main", "", "") != 0
 
 
 def test_hole4_取り出した版をSHAと照合する():
-    assert 'test "$(git -C tool rev-parse HEAD)" = "$PREFLIGHT_REF"' in WORKFLOW
+    assert 'test "$(git -C tool rev-parse HEAD)" = "$WORKFLOW_SHA"' in WORKFLOW
 
 
 # 5. github-actions[bot] は名簿から外す ------------------------------------------

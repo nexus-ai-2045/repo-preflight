@@ -148,6 +148,143 @@ def test_unmapped_fixture_is_unresolved(repo):
     assert plan["selected_tests"] == []
 
 
+OPT_IN = {"unmatched_files": "all_tests"}
+
+
+def test_unmatched_file_runs_all_tests_only_when_the_owner_opts_in(repo):
+    (repo / "data.csv").write_text("1\n", encoding="utf-8")
+    assert local_check.select_tests(repo, ["data.csv"], {})["status"] == "unresolved"
+    plan = local_check.select_tests(
+        repo,
+        ["data.csv"],
+        {**OPT_IN, "rules": [{"changes": ["other.txt"], "checks": ["node"]}]},
+    )
+    assert plan["status"] == "selected"
+    assert plan["selected_tests"] == ["tests/test_alpha.py", "tests/test_beta.py"]
+    assert plan["checks"] == ["node"]
+    assert plan["unmatched_files"] == ["data.csv"]
+
+
+def test_opt_in_keeps_the_narrow_selection_when_it_is_known(repo):
+    plan = local_check.select_tests(repo, ["scripts/alpha.py"], OPT_IN)
+    assert plan["selected_tests"] == ["tests/test_alpha.py"]
+    assert "unmatched_files" not in plan
+
+
+def test_opt_in_covers_opaque_consumers_and_supplement_only_rules(repo):
+    (repo / "tests/test_beta.py").write_text(
+        "import importlib, os\nimportlib.import_module(os.environ['X'])\n",
+        encoding="utf-8",
+    )
+    rule = {
+        "changes": ["scripts/alpha.py"],
+        "tests": ["tests/test_alpha.py"],
+        "dependency_mode": "supplement",
+    }
+    changed = ["scripts/alpha.py"]
+    assert local_check.select_tests(repo, changed, {"rules": [rule]})["unresolved"]
+    plan = local_check.select_tests(repo, changed, {**OPT_IN, "rules": [rule]})
+    assert plan["unresolved"] == []
+    assert plan["selected_tests"] == ["tests/test_alpha.py", "tests/test_beta.py"]
+    rule["dependency_mode"] = "auto"
+    plan = local_check.select_tests(repo, changed, {**OPT_IN, "rules": [rule]})
+    assert plan["status"] == "unresolved"
+
+
+@pytest.mark.parametrize(
+    "changed,rules",
+    [
+        (["tests/conftest.py"], []),
+        (["data.csv", "tests/conftest.py"], []),
+        (["data.csv"], [{"changes": ["data.csv"], "tests": ["tests/test_gone.py"]}]),
+        (["data.csv"], [{"changes": ["data.csv"]}]),
+    ],
+)
+def test_opt_in_does_not_hide_fixture_changes_or_broken_rules(repo, changed, rules):
+    plan = local_check.select_tests(repo, changed, {**OPT_IN, "rules": rules})
+    assert plan["status"] == "unresolved"
+
+
+@pytest.mark.parametrize(
+    "name,content",
+    [
+        ("tests/test_new.mjs", "test()\n"),
+        ("docs/new.sql", "select 1;\n"),
+        ("tools/run", "#!/bin/sh\n"),
+        ("tests/new_test.py", "def test_x(): pass\n"),
+        ("elsewhere/test_new.py", "def test_x(): pass\n"),
+    ],
+)
+def test_opt_in_stops_files_that_all_tests_do_not_run(repo, name, content):
+    (repo / name).parent.mkdir(exist_ok=True)
+    (repo / name).write_text(content, encoding="utf-8")
+    (repo / "data.csv").write_text("1\n", encoding="utf-8")
+    plan = local_check.select_tests(repo, [name], OPT_IN)
+    assert plan["status"] == "unresolved"
+    assert "unmatched_files" not in plan
+    mixed = local_check.select_tests(repo, ["data.csv", name], OPT_IN)
+    assert [item["file"] for item in mixed["unresolved"]] == [name]
+    assert mixed["unmatched_files"] == ["data.csv"]
+
+
+def test_opt_in_accepts_a_program_the_owner_named_exactly(repo):
+    (repo / "tests/test_beta.py").write_text(
+        "import importlib, os\nimportlib.import_module(os.environ['X'])\n",
+        encoding="utf-8",
+    )
+    (repo / "store.sql").write_text("select 1;\n", encoding="utf-8")
+    rule = {"changes": ["*.sql"], "checks": ["sql"], "dependency_mode": "supplement"}
+    glob = local_check.select_tests(repo, ["store.sql"], {**OPT_IN, "rules": [rule]})
+    assert glob["status"] == "unresolved"
+    rule["changes"] = ["store.sql"]
+    plan = local_check.select_tests(repo, ["store.sql"], {**OPT_IN, "rules": [rule]})
+    assert (plan["status"], plan["checks"]) == ("selected", ["sql"])
+    assert plan["unmatched_files"] == ["store.sql"]
+
+
+def test_opt_in_without_any_test_still_stops(repo):
+    plan = local_check.select_tests(
+        repo, ["data.csv"], {**OPT_IN, "test_patterns": ["none_*.py"]}
+    )
+    assert plan["status"] == "unresolved"
+
+
+@pytest.mark.parametrize("value", [True, "", "all", None])
+def test_unmatched_files_rejects_unknown_values(repo, value):
+    with pytest.raises(ValueError, match="unmatched_files"):
+        local_check.select_tests(repo, ["README.md"], {"unmatched_files": value})
+
+
+@pytest.mark.parametrize("opt_in", [False, True])
+def test_ci_runs_unmatched_files_only_with_the_owner_opt_in(
+    repo, monkeypatch, capsys, opt_in
+):
+    monkeypatch.setattr(
+        local_check.local_identity_guard, "collect_identities", lambda **k: []
+    )
+    config = json.loads((repo / ".test-selection.json").read_text(encoding="utf-8"))
+    if opt_in:
+        config.update(OPT_IN)
+    (repo / "data.csv").write_text("1\n", encoding="utf-8")
+    _commit(repo, ".test-selection.json", json.dumps(config))
+    real, commands = subprocess.run, []
+
+    def run(command, **kwargs):
+        if "pytest" in command:
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0)
+        return real(command, **kwargs)
+
+    monkeypatch.setattr(local_check.subprocess, "run", run)
+    code = local_check.main(
+        ["--ci", "--repo", str(repo), "--base-ref", "base", "--json"]
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert (code, len(commands)) == ((0, 1) if opt_in else (2, 0))
+    assert report["decision"] == ("run" if opt_in else "blocked")
+    assert report.get("unmatched_count") == (1 if opt_in else None)
+
+
 def test_quick_runs_readme_gate_when_readme_changes(repo):
     _commit(repo, "README.md", "# t2\n")
     names = _names(local_check.build_steps(repo, "quick", "base"))

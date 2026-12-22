@@ -28,7 +28,7 @@
 
 | 規則 | 強制手段 |
 | --- | --- |
-| CIでは対応不明を全件テストの成功で埋めない。 | `local_check.py --ci` の実行判定と `test_ci_unknown_blocks_successful_fallback`。 |
+| CIでは対応不明を全件テストの成功で埋めない。例外は、対象リポジトリの設定が `unmatched_files: all_tests` を選んだときの、規則の無いファイルだけ（ADR-0027）。 | `local_check.py --ci` の実行判定、`test_ci_unknown_blocks_successful_fallback`、`test_ci_runs_unmatched_files_only_with_the_owner_opt_in`。 |
 | テストの代役関数も実関数の呼出し契約に従う。 | 公開名義境界テストの `create_autospec`。 |
 | OSごとの実行形式・ファイル名・リンク形式をfixtureで区別する。 | 固定pinの実行ファイルコピー、診断の全OS文字列検査とPOSIX実ファイル検査、runtimeテストの `_remove_checkout`、native CI。 |
 | CLIのOS互換検査で同じ実履歴を繰り返し走査しない。 | `test_self_intents.py` の同一tree・2コミット・空差分の実Git検査と、選択された代表Linux環境の全履歴検査。 |

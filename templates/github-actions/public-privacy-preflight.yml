@@ -1,5 +1,6 @@
 # 呼び出し側の公開前検査（ひな形）。置き場所は .github/workflows/public-privacy-preflight.yml。
-# __REPO_PREFLIGHT_SHA__ は承認済みの repo-preflight の 40桁 SHA に置き換える（uses の @ と preflight-ref は同じ値）。
+# __REPO_PREFLIGHT_SHA__ は承認済みの repo-preflight の 40桁 SHA に置き換える（uses の @ の1か所だけ）。
+# 後ろの版の番号は、その SHA のタグにする。Dependabot が両方をそろえて上げる。
 # 必須チェックは all-green。
 name: 個人情報保護の公開前検査
 on:
@@ -13,9 +14,8 @@ permissions:
   contents: read
 jobs:
   preflight:
-    uses: nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml@__REPO_PREFLIGHT_SHA__
+    uses: nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml@__REPO_PREFLIGHT_SHA__ # __REPO_PREFLIGHT_VERSION__
     with:
-      preflight-ref: __REPO_PREFLIGHT_SHA__
       baseline: .repo-preflight/ratchet-baseline.json
   all-green:
     name: all-green

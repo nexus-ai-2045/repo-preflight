@@ -13,7 +13,7 @@ edf935d4ddd893781f8af043542523d3eab6bd220b2677cebe41a8454d463bb4  tests/test_pub
 02e3ff328da8f6b88b0df2376a6a64ff0bdfcfbc6d3cf659246c7cc63c67e44a  tests/test_publish_gate.py  # 歴史版 repo-preflight source=71ed097eef147a906af4e61b5fece713ede81cf4:tests/test_publish_gate.py 合成拒否負例。既存hashの対象を旧版として記録。試験の仮データ。中身は例示で、2026-10-24 に品質係が試験で確認（人の確認はまだ）
 d6635c68c2a7f466cc5d2320b4deb9b082fc4a287578b77ada3bfcd8b6d206c9  tests/test_reviewed_secret_exceptions.py  # 歴史版 repo-preflight source=a2e5a96485c672ff601e9d6885ba65519cb8ec8d:tests/test_reviewed_secret_exceptions.py 合成拒否負例。既存hashを維持し最新版は通常検査。旧記録: 試験の仮データ。中身は例示で、2026-10-24 に品質係が試験で確認（人の確認はまだ）
 5d8ebbbf26f03925f472c15ca4be1739a194fbc0c40b1872e3dace3707f030dc  tests/test_commit_hook_templates.py  # 試験の仮データ。中身は例示で、2026-10-24 に品質係が試験で確認（#10 で差し替え。人の確認はまだ）
-d2c238373ead4be3c2b80b8d76e512d4777b3afe07e01026c9a338bf0b11e8e4  tests/test_holes_12_3.py  # 試験の仮データ。中身は例示で、2026-10-24 に品質係が試験で確認（人の確認はまだ）
+769acf8b4a6b0dd236fb95e7de74f34e63525e0ac4c191c17b0da5ae83a84179  tests/test_holes_12_3.py  # 試験の仮データ。中身は例示で、2026-10-24 に品質係が試験で確認（人の確認はまだ）
 cee10290a3827b83ec1eaac4bb3d8c880c2e02f461cdae8a57d37fb159e7632f  templates/canary/local-canary.sh  # カナリア脚本の仮データ。品質係が試験で確認（人の確認はまだ）
 b3f22ab772699d57906326e42189e0ab7a0ee9e33dcad55a90909ece35106cd7  vendor/ai_ratchet_gate-0.1.1-py3-none-any.whl  # 歴史版 repo-preflight source=44fdece1634d4afb355639ad465375dca5e5c868:vendor/ai_ratchet_gate-0.1.1-py3-none-any.whl 旧CI用wheel。2026-10-24 に品質係が確認（人の確認はまだ）
 # 他リポの画像・図・雛形（このリポに無いファイル）。理由の頭に「他リポ <リポ名> の」を書く。

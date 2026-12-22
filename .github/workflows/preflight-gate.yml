@@ -9,9 +9,9 @@ on:
   workflow_call:
     inputs:
       preflight-ref:
-        description: repo-preflight の 40桁の commit SHA。uses の @ と同じ SHA を渡す（既定なし・枝名やタグ名は不可）
+        description: 渡さなくてよい（検査の版は uses の @ の SHA で決まる）。渡すときは同じ SHA だけを受け付ける
         type: string
-        required: true
+        default: ""
       baseline:
         description: 呼び出し側 repository 内の基準値ファイル
         type: string
@@ -30,11 +30,20 @@ jobs:
     env:
       PYTHONUTF8: "1"
     steps:
-      # 検査の版は SHA で固定する。枝名（main など）は後から動くので受け付けない
-      - name: Require pinned repo-preflight SHA
+      # 検査の版は、この workflow ファイル自身の commit（呼び出し側の uses の @）にそろえる。
+      # 版の指定を uses の 1 か所にすると、Dependabot が上げたときに workflow と検査スクリプトがずれない（ADR-0026）。
+      - name: Resolve repo-preflight SHA from the called workflow
         env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+          WORKFLOW_REF: ${{ job.workflow_ref }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
           PREFLIGHT_REF: ${{ inputs.preflight-ref }}
-        run: '[[ "$PREFLIGHT_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "preflight-ref には 40桁の commit SHA を渡してください" >&2; exit 1; }'
+        run: |
+          [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "呼び出された workflow の commit SHA を読めません" >&2; exit 1; }
+          # workflow_sha は枝名やタグで呼ばれても40桁になる。uses に SHA が書かれたかは workflow_ref で見る。
+          # repo-preflight 自身が ./ で呼ぶときだけは、実行中の commit の workflow なので枝名でよい。
+          [[ -n "$WORKFLOW_REPOSITORY" && "$WORKFLOW_REPOSITORY" == "$GITHUB_REPOSITORY" || "$WORKFLOW_REF" == *"@$WORKFLOW_SHA" ]] || { echo "uses の @ には、枝名やタグではなく40桁の commit SHA を書いてください" >&2; exit 1; }
+          [[ -z "$PREFLIGHT_REF" || "$PREFLIGHT_REF" == "$WORKFLOW_SHA" ]] || { echo "preflight-ref が uses の @ の SHA と違います。preflight-ref の行を消してください" >&2; exit 1; }
       # 呼び出し側と repo-preflight を別の場所へ置き、検査対象の作業ツリーを汚さない
       - name: Check out target repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,13 +56,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: nexus-ai-2045/repo-preflight
-          ref: ${{ inputs.preflight-ref }}
+          ref: ${{ job.workflow_sha }}
           path: tool
           persist-credentials: false
-      - name: Verify repo-preflight checkout matches the pinned SHA
+      - name: Verify repo-preflight checkout matches the called workflow
         env:
-          PREFLIGHT_REF: ${{ inputs.preflight-ref }}
-        run: 'test "$(git -C tool rev-parse HEAD)" = "$PREFLIGHT_REF"'
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: 'test "$(git -C tool rev-parse HEAD)" = "$WORKFLOW_SHA"'
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ inputs.python-version }}

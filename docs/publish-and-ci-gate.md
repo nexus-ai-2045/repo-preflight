@@ -73,13 +73,11 @@ permissions:
   contents: read
 jobs:
   gate:
-    uses: nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml@<承認済み commit SHA> # vX.Y.Z（保護したタグ）
-    with:
-      preflight-ref: <uses の @ と同じ40桁SHA>
+    uses: nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml@<承認済み commit SHA> # vX.Y.Z
 ```
 
 - 呼び出し側の repository を全履歴で取得し、repo-preflight は別の場所へ取得するので、検査対象の作業ツリーは汚れません。
-- `preflight-ref` は必須です。`uses:` の `@` と同じ40桁の commit SHA を渡してください。枝名やタグ名、既定値はありません（SHA でないと gate が赤になります）。違う SHA だと、workflow と検査スクリプトの版がずれます。
+- 検査スクリプトの版は `uses:` の `@` の SHA で決まります。以前の `preflight-ref` は要りません。残っている場合は、`uses:` と同じ SHA なら通り、違えば gate が赤になります（[ADR-0026](adr/0026-gate-version-from-called-workflow.md)）。
 - `base-guard` の配布と共通ゲートからの呼出しは廃止しました。導入済みrepositoryは独立ワークフローを削除し、共通ゲートの固定参照を廃止後の版へ更新します。必須チェック設定からも `base-guard` を除き、通常のpreflightと製品テストの必須チェックを保持します。
 - `@` に書く commit SHA は、repo-preflight の `main` に入っている commit（またはタグ）にしてください。PR ブランチの SHA は squash merge と枝の削除のあと clone から取れなくなり、検査スクリプトを取得する段階で止まります。
 - 基準値ファイルの場所を変えるときは `baseline:` を渡します（既定 `.repo-preflight/ratchet-baseline.json`）。
@@ -88,6 +86,54 @@ jobs:
 - 比較元の欠落・不正・非祖先、checkoutとイベントHEADの不一致、force push、削除通知は検査本体へ進めず停止します。初回pushのゼロ比較元だけは、既存の`initial_tree`契約（非shallowかつ全参照で単一root commit）を確認して全体検査します。空commitや架空の比較元は作りません。PR・merge queue・push以外からの呼出しは未対応として停止します。
 
 初回private保存の送信前検査は、送信先が空のうちにGitHubへ問い合わせます。送信後のCIに届くゼロ比較元は、既存リポジトリにブランチを追加した場合にも発生します。そのため、複数コミットの初回保存で送信前の検査が通っても、共通CIはゼロ比較元を証明不足として停止します。最初のPRではイベントの比較元を使って文書・生成物の追随を検査します。
+
+### 版を1か所で上げる
+
+`uses:` の SHA を、タグの付いた版（`# vX.Y.Z`）にしておくと、新しい版が出たときに Dependabot が SHA と番号をそろえた PR を作ります。利用側の `.github/dependabot.yml` に次を入れます。
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      timezone: Asia/Tokyo
+    commit-message:
+      prefix: 依存更新
+    groups:
+      repo-preflight:
+        patterns: ["nexus-ai-2045/repo-preflight*"]
+```
+
+- `@` に枝名やタグ（`@main`、`@v1.0.0`）を書くと、共通ゲートは最初の段で止まります。
+- `prefix` は、題名に日本語を求める検査を通すためのものです。
+- PR は自動でマージしません。検査が増えると判定が変わるので、赤になったら中身を見て直します。
+- 同じリポジトリで repo-preflight をほかの用途（試験の選択など）にも取り出しているときは、SHA をもう1度書かず、`uses:` の行から読みます。
+
+```yaml
+      - name: repo-preflight の版を uses の行から読む
+        id: preflight
+        run: |
+          sha="$(sed -nE 's#^ +uses: nexus-ai-2045/repo-preflight/\.github/workflows/preflight-gate\.yml@([0-9a-f]{40})( .*)?$#\1#p' .github/workflows/preflight.yml)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "repo-preflight の版を1つに決められません" >&2; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@<承認済み commit SHA>
+        with:
+          repository: nexus-ai-2045/repo-preflight
+          ref: ${{ steps.preflight.outputs.sha }}
+          path: repo-preflight
+          persist-credentials: false
+```
+
+共通ゲートを置いていないリポジトリで試験の選択だけを使うときは、`source` action の `uses:` に版を書きます。Dependabot は同じように上げます。
+
+```yaml
+      - name: repo-preflight を用意
+        id: preflight
+        uses: nexus-ai-2045/repo-preflight/.github/actions/source@<承認済み commit SHA> # vX.Y.Z
+      - run: python "${{ steps.preflight.outputs.root }}/scripts/local_check.py" --repo . --ci
+```
 
 ### 全 ref の定期検査（repo-preflight 本体）
 

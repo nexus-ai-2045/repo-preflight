@@ -398,7 +398,10 @@ def test_m4_caller_template_is_current_form():
     assert jobs["preflight"]["uses"] == (
         "nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml@__REPO_PREFLIGHT_SHA__"
     )
-    assert jobs["preflight"]["with"]["preflight-ref"] == "__REPO_PREFLIGHT_SHA__"
+    # 版の指定は uses の 1 か所だけ。後ろの版の番号は Dependabot が SHA と一緒に上げる
+    assert "preflight-ref" not in jobs["preflight"]["with"]
+    assert "@__REPO_PREFLIGHT_SHA__ # __REPO_PREFLIGHT_VERSION__\n" in text
+    assert text.count("@__REPO_PREFLIGHT_SHA__") == 1
     assert jobs["all-green"]["name"] == "all-green"
     assert jobs["all-green"]["if"] == "always()"
     assert "preflight" in jobs["all-green"]["needs"]

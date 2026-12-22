@@ -70,6 +70,12 @@ DEFAULT_SELECTION = {
     "code_suffixes": [".py"],
     "rules": [],
 }
+# 選ばれた pytest を全部動かしても、中身が実行されたとは言えないプログラム。code_suffixes にあるものは除く。
+PROGRAM_SUFFIXES = frozenset(
+    ".js .mjs .cjs .jsx .ts .mts .cts .tsx .vue .svelte .sql .sh .bash .zsh .ps1 "
+    ".psm1 .bat .cmd .rb .pl .php .lua .go .rs .java .kt .swift .c .cc .cpp .cs".split()
+)
+TEST_LIKE_NAMES = ("test_*", "*_test.*", "*.test.*", "*.spec.*")
 
 
 def git(repo: Path, *args: str) -> str:
@@ -119,6 +125,27 @@ def _dependents(reverse, seed):
     return found
 
 
+def _outside_all_tests(
+    repo: Path, name: str, policy: dict, all_tests: list[str]
+) -> bool:
+    """全試験を選んでも動かないファイルか。規則に正確なパスで書かれたものは持ち主が扱いを決めている。"""
+    if name in all_tests or any(name in rule["changes"] for rule in policy["rules"]):
+        return False
+    path = repo / name
+    if path.suffix in policy["code_suffixes"]:
+        # 名前は試験なのに、test_roots か test_patterns から外れていて選ばれない
+        return path.is_file() and any(
+            fnmatch.fnmatchcase(path.name, pattern)
+            for pattern in (*TEST_LIKE_NAMES, *policy["test_patterns"])
+        )
+    if path.suffix.lower() in PROGRAM_SUFFIXES:
+        return True
+    if not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        return stream.read(2) == b"#!"
+
+
 def select_tests(repo: Path, files: list[str], config: dict) -> dict:
     """Return paths, per-file evidence and unresolved mappings; never execute policy text."""
     if "schema" in config and config["schema"] != "test-selection-policy/v1":
@@ -132,6 +159,9 @@ def select_tests(repo: Path, files: list[str], config: dict) -> dict:
     roots = policy["source_roots"] + policy["test_roots"]
     for root in roots:
         dependencies.safe_relative(repo, root)
+    unmatched_files = policy.get("unmatched_files", "stop")
+    if unmatched_files not in ("stop", "all_tests"):
+        raise ValueError("unmatched_files must be stop or all_tests")
     if not policy["test_patterns"] or not policy["test_roots"]:
         raise ValueError("test roots and patterns must be nonempty")
     all_tests = sorted(
@@ -176,6 +206,8 @@ def select_tests(repo: Path, files: list[str], config: dict) -> dict:
     unresolved: list[dict] = []
     checks: set[str] = set()
     affected: dict[str, set[str]] = {}
+    unmatched: set[str] = set()
+    owner_scoped = False
 
     def add(test: str, name: str, reason: str):
         reasons.setdefault(test, []).append({"file": name, "reason": reason})
@@ -252,6 +284,11 @@ def select_tests(repo: Path, files: list[str], config: dict) -> dict:
                 "owner mapped dependency scope; automatic closure omitted"
             )
             continue
+        # supplement は検査を足すだけで範囲を決めないので、それだけに当たったファイルも規則なしに数える。
+        if dependency_modes:
+            owner_scoped = True
+        elif len(unresolved) == unresolved_before_rules:
+            unmatched.add(name)
         in_tests = any(
             dependencies.within_root(name, root) for root in policy["test_roots"]
         )
@@ -318,6 +355,39 @@ def select_tests(repo: Path, files: list[str], config: dict) -> dict:
         else:
             remaining.append(issue)
     unresolved = remaining
+    all_tests_for: list[str] = []
+    if unmatched_files == "all_tests" and all_tests and unmatched:
+        # 全試験で埋めてよいのは、規則の無いファイルだけが原因の未解決。規則の誤り・conftest.py・
+        # リポジトリの外を指す参照と、持ち主が依存解析を指定したファイルの未解決は止めたままにする。
+        # 全試験を選んでも動かないファイルも、合格の根拠にならないので止める。
+        outside = {
+            name
+            for name in unmatched
+            if _outside_all_tests(repo, name, policy, all_tests)
+        }
+        fillable = unmatched - outside
+        kept = [
+            issue
+            for issue in unresolved
+            if "path escape" in issue["reason"]
+            or (
+                owner_scoped or bool(outside)
+                if issue in dependency_issues
+                else issue["file"] not in fillable
+            )
+        ]
+        for name in sorted(outside):
+            file_reasons[name].append(
+                "all tests do not run this file; name its exact path in a rule"
+            )
+        if fillable and len(kept) < len(unresolved):
+            all_tests_for = sorted(fillable)
+            for name in all_tests_for:
+                for test in all_tests:
+                    add(test, name, "unmatched file: owner policy selects all tests")
+            for rule in rules:
+                checks.update(rule.get("checks", []))
+            unresolved = kept
     return {
         "schema": "test-selection/v1",
         "status": (
@@ -329,6 +399,7 @@ def select_tests(repo: Path, files: list[str], config: dict) -> dict:
         "file_reasons": file_reasons,
         "checks": sorted(checks),
         "unresolved": unresolved,
+        **({"unmatched_files": all_tests_for} if all_tests_for else {}),
         **({"policy_tests": all_tests} if unresolved else {}),
     }
 
@@ -679,6 +750,8 @@ def _ci_report(plan, decision):
         "check_count": len(plan["checks"]),
         "fallback": False,
     }
+    if plan.get("unmatched_files"):
+        report["unmatched_count"] = len(plan["unmatched_files"])
     if blocked:
         report["reason"] = decision.reason
     for key, width in (
