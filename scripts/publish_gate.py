@@ -7,9 +7,10 @@ GitHub には「公開に切り替える操作そのもの」を止める仕組�
 1. 手元の clone が origin の default branch と同じ commit で、origin の全 branch / tag を取得済み
    （検査した履歴と公開される履歴を一致させる）
 2. readiness_scan.py の全体検査（削除済みを含む全履歴）が `pass`。ラチェットの基準値は使わない
-3. 公開後も検査が走り続けるよう、HEAD に共通 CI ゲート（`preflight-gate.yml` を呼ぶ workflow）と
+3. 固定した版の gitleaks（CI と同じ版と設定）が、origin の全 branch / tag の履歴で秘密情報の形を見つけない
+4. 公開後も検査が走り続けるよう、HEAD に共通 CI ゲート（`preflight-gate.yml` を呼ぶ workflow）と
    ラチェットの基準値ファイルがある
-4. `--apply` と、対象 repository 名をもう一度打った `--confirm OWNER/NAME` と dry-run の --reviewed-snapshot がある
+5. `--apply` と、対象 repository 名をもう一度打った `--confirm OWNER/NAME` と dry-run の --reviewed-snapshot がある
 
 既定は dry-run で、何も変更しない。結果は `repo-preflight.publish/v1` の JSON で返す。
 「pass」は機械で調べた範囲の結果で、公開してよいという承認ではない。承認は人が出す。
@@ -26,6 +27,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Iterable, NamedTuple, Sequence
 
+from identity_gate import gitleaks_range
 from readiness_scan import PrivateIdentityScan
 
 SCHEMA = "repo-preflight.publish/v1"
@@ -248,6 +250,27 @@ def run_scan(run: Runner, repo: Path, scan_args: Sequence[str]) -> dict:
     return report
 
 
+GITLEAKS_ISSUES = {"gitleaks_missing", "gitleaks_unpinned", "gitleaks_error"}
+
+
+def check_secrets(repo: Path, tips: Iterable[str]) -> None:
+    """公開される全履歴を gitleaks で見る。
+
+    全体検査の内蔵の規則は代表的な形だけを見る。gitleaks だけが見つける形は、CI の共通ゲートが
+    公開後に足した範囲しか見ないので、ここで止めないと公開前の履歴は一度も調べられない。
+    """
+    try:
+        clean = gitleaks_range(str(repo), sorted(set(tips)))
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        issue = str(exc)
+        raise GateStop(
+            "tool_error",
+            issue if issue in GITLEAKS_ISSUES else "gitleaks_history_unreadable",
+        ) from exc
+    if not clean:
+        raise GateStop("blocked", "gitleaks_found_secret")
+
+
 def check_public_names(checker: PrivateIdentityScan, names: Iterable[str]) -> None:
     for name in names:
         try:
@@ -325,6 +348,7 @@ def evaluate(
             or identity.get("closure_revisions_sha256") != refs.closure_digest
         ):
             raise GateStop("blocked", "scan_history_differs_from_review")
+        check_secrets(repo, [head, *refs.remote.values()])
         result["ci_gate"] = check_ci_gate(run, repo, head)
         if not apply:
             result["status"] = "ready"

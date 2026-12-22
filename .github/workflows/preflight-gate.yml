@@ -157,7 +157,6 @@ jobs:
           else
             opts="HEAD"
           fi
-          "$dir/gitleaks" git --no-banner --redact --config tool/.gitleaks.toml --log-opts="$opts" target
-          # git の差分は GIF を「Binary files differ」としか出さず、既定設定も .gif を外すので、足した GIF の
-          # 拡張の本文（コメントなど）を取り出して同じ固定版・同じ設定の gitleaks で見る。
-          PATH="$dir:$PATH" python tool/scripts/identity_gate.py --repo target --range "$opts" --gitleaks-gif
+          # pre-push・公開コマンドと同じ関数で見る。gitleaks を直接呼ぶと、git の失敗が合格になり、
+          # マージのときだけ入った変更・.gitattributes で差分を隠したファイル・GIF の拡張の本文が抜ける。
+          PATH="$dir:$PATH" python tool/scripts/identity_gate.py --repo target --range "$opts" --gitleaks

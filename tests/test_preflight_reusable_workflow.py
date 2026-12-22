@@ -39,6 +39,9 @@ def fixture(tmp_path, monkeypatch):
         "BASH_ENV",
     ):
         monkeypatch.delenv(key, raising=False)
+    for key in list(os.environ):
+        if key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     template = tmp_path / "empty-template"
