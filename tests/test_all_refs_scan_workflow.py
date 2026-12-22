@@ -476,6 +476,28 @@ fi
 
 
 @needs_tools
+@pytest.mark.parametrize("ending", ["exit 128", "kill -9 $$"])
+def test_silent_git_failure_inside_gitleaks_is_red(tmp_path, origin, ending):
+    fake = tmp_path / "fake-git"
+    fake.mkdir()
+    probe = fake / "git"
+    probe.write_text(
+        f'#!/bin/sh\ncase "$*" in *"log -p -U0"*) {ending};; esac\n'
+        f'exec "{shutil.which("git")}" "$@"\n',
+        encoding="utf-8",
+    )
+    probe.chmod(0o755)
+    result = run_scan(
+        tmp_path,
+        origin,
+        extra_env={"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"},
+    )
+    assert result.returncode == 1
+    assert "gitleaks: gitleaks を実行できません" in result.stderr
+    assert "緑: 全 ref" not in result.stdout
+
+
+@needs_tools
 def test_leaky_branch_is_red_with_kind_only(tmp_path, origin):
     """個人名入りの枝名・ファイル名・作者名（架空）。赤だが、ログは種類と件数だけ。"""
     git(origin, "checkout", "-qb", f"{PERSONAL}/leak")

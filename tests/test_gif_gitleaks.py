@@ -277,6 +277,84 @@ def test_git_failure_inside_gitleaks_is_not_clean(repo):
         module._gitleaks(str(repo), ["--log-opts=--no-such-option HEAD"])
 
 
+@needs_gitleaks
+@pytest.mark.skipif(os.name == "nt", reason="git の代役に sh を使う")
+@pytest.mark.parametrize("ending", ["exit 128", "kill -9 $$"])
+@pytest.mark.parametrize("kind", ["range", "staged"])
+def test_silent_git_failure_inside_gitleaks_is_not_clean(
+    repo, tmp_path, monkeypatch, ending, kind
+):
+    """git が何も出さずに失敗しても、途中で強制終了されても、合格にしない。"""
+    (repo / "note.txt").write_text(f"token = {KEY}\n", encoding="utf-8")
+    _git(repo, "add", "note.txt")
+    pattern = "diff -U0" if kind == "staged" else "log -p"
+    if kind == "range":
+        _git(repo, "commit", "-qm", "試験")
+    fake = tmp_path / "fake-git"
+    fake.mkdir()
+    real = shutil.which("git")
+    (fake / "git").write_text(
+        f'#!/bin/sh\ncase "$*" in *"{pattern}"*) {ending};; esac\nexec "{real}" "$@"\n',
+        encoding="utf-8",
+    )
+    (fake / "git").chmod(0o755)
+    module = _gate_module()
+    scan = {
+        "range": lambda: module.gitleaks_range(str(repo), ["HEAD"]),
+        "staged": lambda: module.gitleaks_staged(str(repo)),
+    }[kind]
+    assert scan() is False
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    with pytest.raises(RuntimeError, match="gitleaks_error"):
+        scan()
+
+
+@pytest.mark.parametrize(
+    "lines,expected",
+    [
+        (['{"event":"start","sid":"a","argv":["git","log"]}'], False),
+        (
+            [
+                '{"event":"start","sid":"a","argv":["git","log"]}',
+                '{"event":"exit","sid":"a","code":0}',
+            ],
+            True,
+        ),
+        (
+            [
+                '{"event":"start","sid":"a","argv":["git","log"]}',
+                '{"event":"exit","sid":"a","code":128}',
+            ],
+            False,
+        ),
+        (
+            [
+                '{"event":"start","sid":"a","argv":["git","log"]}',
+                '{"event":"exit","sid":"a","code":0}',
+                '{"event":"start","sid":"b","argv":["git","ls-remote"]}',
+                '{"event":"exit","sid":"b","code":128}',
+            ],
+            True,
+        ),
+        (
+            [
+                '{"event":"start","sid":"a","argv":["git","log"]}',
+                '{"event":"exit","sid":"a","code":0}',
+                '{"event":"st',
+            ],
+            False,
+        ),
+        ([], False),
+        (None, False),
+    ],
+)
+def test_git_finished_needs_a_recorded_success(tmp_path, lines, expected):
+    trace = tmp_path / "trace.jsonl"
+    if lines is not None:
+        trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert _gate_module().git_finished(trace, "log") is expected
+
+
 def test_ci_uses_the_shared_gitleaks_entry():
     text = (ROOT / ".github/workflows/preflight-gate.yml").read_text(encoding="utf-8")
     assert '"$dir/gitleaks" git ' not in text

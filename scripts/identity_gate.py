@@ -8,7 +8,7 @@
 """
 
 from __future__ import annotations
-import functools, hashlib, html, json, os, re, shutil, subprocess, sys, unicodedata
+import functools, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1630,35 +1630,64 @@ def pinned_gitleaks() -> str:
     return exe
 
 
-def _gitleaks(repo: str, args: list[str]) -> bool:
+def git_finished(trace: str | Path, subcommand: str) -> bool:
+    """GIT_TRACE2_EVENT の記録で、subcommand を実行した git が全部 0 で終わったかを返す。
+
+    黙って失敗した git も、途中で強制終了された git も、終了の記録が無いか 0 でない。
+    1つも動いていない・記録を読めないときも False。
+    """
+    started, codes = set(), {}
+    try:
+        with open(trace, encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                event = json.loads(line)
+                if event["event"] == "start" and subcommand in event["argv"]:
+                    started.add(event["sid"])
+                elif event["event"] == "exit":
+                    codes[event["sid"]] = event["code"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return bool(started) and all(codes.get(sid) == 0 for sid in started)
+
+
+def _gitleaks(repo: str, args: list[str], subcommand: str = "log") -> bool:
+    """gitleaks git を実行する。subcommand は、差分を取り出すために gitleaks が呼ぶ git の命令。"""
     # GIT_ATTR_SOURCE を空の tree にして、検査される側の .gitattributes（-diff・binary）で
     # 差分の本文が「Binary files differ」に置き換わるのを防ぐ。
     empty_tree = _git_bytes(
         repo, ["hash-object", "-t", "tree", "--stdin"], keep_index=False, input=b""
     )
-    env = {**os.environ, "GIT_ATTR_SOURCE": empty_tree.decode("ascii").strip()}
-    result = subprocess.run(
-        [
-            pinned_gitleaks(),
-            "git",
-            *args,
-            "--no-banner",
-            "--redact",
-            "--log-level",
-            "error",
-            "--config",
-            str(GITLEAKS_CONFIG),
-            ".",
-        ],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-    )
-    # gitleaks は呼び出した git が失敗しても終了コード 0 を返し、stderr に ERR を書くだけ。
-    if result.returncode not in (0, 1) or result.stderr.strip():
+    with tempfile.TemporaryDirectory(prefix="gitleaks-trace-") as directory:
+        trace = Path(directory).resolve() / "git.jsonl"
+        env = {
+            **os.environ,
+            "GIT_ATTR_SOURCE": empty_tree.decode("ascii").strip(),
+            "GIT_TRACE2_EVENT": str(trace),
+        }
+        result = subprocess.run(
+            [
+                pinned_gitleaks(),
+                "git",
+                *args,
+                "--no-banner",
+                "--redact",
+                "--log-level",
+                "error",
+                "--config",
+                str(GITLEAKS_CONFIG),
+                ".",
+            ],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+        )
+        finished = git_finished(trace, subcommand)
+    # gitleaks は呼び出した git が失敗しても終了コード 0 を返す。git が何か言えば stderr に ERR が出るが、
+    # 黙って失敗したときと強制終了されたときは何も出ないので、git 自身の終了の記録も見る。
+    if result.returncode not in (0, 1) or result.stderr.strip() or not finished:
         raise RuntimeError("gitleaks_error")
     return result.returncode == 0
 
@@ -1874,34 +1903,12 @@ def gitleaks_range(repo: str, spec: list[str]) -> bool:
 
 def gitleaks_staged(repo: str) -> bool:
     """ステージした差分を gitleaks で見る。gitleaks が無い・固定の版でなければ RuntimeError（止める）。"""
-    exe = pinned_gitleaks()
-    config = GITLEAKS_CONFIG
-    result = subprocess.run(
-        [
-            exe,
-            "git",
-            "--staged",
-            "--no-banner",
-            "--redact",
-            "--log-level",
-            "error",
-            "--config",
-            str(config),
-            ".",
-        ],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if result.returncode not in (0, 1):
-        raise RuntimeError("gitleaks_error")
+    clean = _gitleaks(repo, ["--staged"], subcommand="diff")
     try:
         gif_clean = gif_gitleaks_clean(repo, staged_new_blobs(repo), keep_index=True)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from None
-    return result.returncode == 0 and gif_clean
+    return clean and gif_clean
 
 
 def pre_push_ranges(repo: str, remote: str, stdin_text: str) -> list[list[str]]:
