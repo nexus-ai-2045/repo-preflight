@@ -243,6 +243,31 @@ def candidate_readers():
                 yield path
 
 
+# CIの実行環境を選ぶ表。部品をパス名の文字列としてだけ持ち、読み込まない。
+PATH_ONLY_READERS = {"scripts/ci_runner_scope.py", "tests/test_ci_runner_scope.py"}
+FILE_LOADERS = ("importlib", "runpy", "__import__", "exec(")
+
+
+def mentions_a_part(relative, source, names):
+    if relative in PATH_ONLY_READERS and not any(
+        loader in source for loader in FILE_LOADERS
+    ):
+        for name in names:
+            source = source.replace(f'"scripts/{name}.py"', "")
+    return any(name in source for name in names)
+
+
+def test_path_only_readers_may_list_a_part_but_not_load_it():
+    names = ["readiness_scan_identity"]
+    listed = '{"scripts/readiness_scan_identity.py"}'
+    for relative in PATH_ONLY_READERS:
+        assert not mentions_a_part(relative, listed, names)
+        assert mentions_a_part(relative, "import readiness_scan_identity", names)
+        for loader in FILE_LOADERS:
+            assert mentions_a_part(relative, f"{loader} {listed}", names)
+    assert mentions_a_part("scripts/other.py", listed, names)
+
+
 def test_parts_are_reached_only_through_the_facade():
     names = [path.stem for path in part_files()]
     excluded = {FACADE.resolve(), Path(__file__).resolve()}
@@ -251,8 +276,10 @@ def test_parts_are_reached_only_through_the_facade():
         path.relative_to(ROOT).as_posix()
         for path in candidate_readers()
         if path.resolve() not in excluded
-        and any(
-            name in path.read_text(encoding="utf-8", errors="replace") for name in names
+        and mentions_a_part(
+            path.relative_to(ROOT).as_posix(),
+            path.read_text(encoding="utf-8", errors="replace"),
+            names,
         )
     ]
     assert readers == []

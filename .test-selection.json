@@ -85,7 +85,8 @@
         "tests/test_identity_fixture_exceptions.py",
         "tests/test_ci_policy_ownership.py",
         "tests/test_ci_runner_scope.py",
-        "tests/test_benchmark_review_tests.py"
+        "tests/test_benchmark_review_tests.py",
+        "tests/test_readiness_scan_bundle.py"
       ],
       "dependency_mode": "mapped"
     },
@@ -390,7 +391,8 @@
       "changes": [
         "docs/adr/0022-readiness-scan-facade-and-parts.md",
         "scripts/git_data_privacy_gate.py",
-        "tests/test_git_data_privacy_gate.py"
+        "tests/test_git_data_privacy_gate.py",
+        "tests/test_readiness_scan_bundle.py"
       ],
       "tests": [
         "tests/test_characterization_entry_contracts.py",
