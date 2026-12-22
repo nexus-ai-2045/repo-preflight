@@ -2131,21 +2131,54 @@ def japanese_findings(title: str, body: str) -> list[str]:
     return errors
 
 
-# 本文を人が書かない依存更新 bot。題名は commit-message の prefix で日本語にできるが、
-# 本文の見出しは変えられないので、見出しの要件だけ外す（ADR-0024）。
-_BODY_HEADING_EXEMPT_BOTS = frozenset({"dependabot[bot]"})
-_BODY_HEADING_FINDING = "PR本文に日本語の見出しがない"
+_DEPENDABOT_LOGIN = "dependabot[bot]"
+_DEPENDABOT_AUTHOR = (
+    "dependabot[bot]",
+    "49699333+dependabot[bot]@users.noreply.github.com",
+)
+_GITHUB_COMMITTER = ("GitHub", "noreply@github.com")
+_COMMIT_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
-def _pr_japanese(path: str) -> list[str]:
+def _is_dependabot(actor) -> bool:
+    return (
+        isinstance(actor, dict)
+        and actor.get("type") == "Bot"
+        and actor.get("login") == _DEPENDABOT_LOGIN
+    )
+
+
+def _dependabot_only_pr(event: dict, pr: dict, repo: str | None) -> bool:
+    if (
+        not repo
+        or not _is_dependabot(pr.get("user"))
+        or not _is_dependabot(event.get("sender"))
+    ):
+        return False
+    base = (pr.get("base") or {}).get("sha")
+    head = (pr.get("head") or {}).get("sha")
+    if not all(
+        isinstance(sha, str) and _COMMIT_SHA.fullmatch(sha) for sha in (base, head)
+    ):
+        return False
+    try:
+        commits = list(raw_commits(repo, [f"{base}..{head}"], git))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return bool(commits) and all(
+        (author, author_email) == _DEPENDABOT_AUTHOR
+        and (committer, committer_email) == _GITHUB_COMMITTER
+        for _, author, author_email, committer, committer_email, _ in commits
+    )
+
+
+def _pr_japanese(path: str, repo: str | None = None) -> list[str]:
     with open(path, encoding="utf-8") as stream:
-        pr = json.load(stream).get("pull_request")
-    if not pr:
+        event = json.load(stream)
+    pr = event.get("pull_request")
+    if not pr or _dependabot_only_pr(event, pr, repo):
         return []
     findings = japanese_findings(pr.get("title") or "", pr.get("body") or "")
-    user = pr.get("user") or {}
-    if user.get("type") == "Bot" and user.get("login") in _BODY_HEADING_EXEMPT_BOTS:
-        findings = [e for e in findings if e != _BODY_HEADING_FINDING]
     return [f"PR本文: {e}" for e in findings]
 
 
@@ -2242,7 +2275,7 @@ def public_main(ns) -> int:
         if ns.pr_event:
             for where, text in _pr_texts(ns.pr_event):
                 issues += _text_issues(policy, text, where, "pr_text", diagnostics)
-            japanese = _pr_japanese(ns.pr_event)
+            japanese = _pr_japanese(ns.pr_event, ns.repo)
             issues += japanese
             for issue in japanese:
                 diagnostics.add(issue.removeprefix("PR本文: "), "pr_text")
