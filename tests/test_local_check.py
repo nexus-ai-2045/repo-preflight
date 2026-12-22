@@ -205,6 +205,43 @@ def test_opt_in_does_not_hide_fixture_changes_or_broken_rules(repo, changed, rul
     assert plan["status"] == "unresolved"
 
 
+@pytest.mark.parametrize(
+    "name,content",
+    [
+        ("tests/test_new.mjs", "test()\n"),
+        ("docs/new.sql", "select 1;\n"),
+        ("tools/run", "#!/bin/sh\n"),
+        ("tests/new_test.py", "def test_x(): pass\n"),
+        ("elsewhere/test_new.py", "def test_x(): pass\n"),
+    ],
+)
+def test_opt_in_stops_files_that_all_tests_do_not_run(repo, name, content):
+    (repo / name).parent.mkdir(exist_ok=True)
+    (repo / name).write_text(content, encoding="utf-8")
+    (repo / "data.csv").write_text("1\n", encoding="utf-8")
+    plan = local_check.select_tests(repo, [name], OPT_IN)
+    assert plan["status"] == "unresolved"
+    assert "unmatched_files" not in plan
+    mixed = local_check.select_tests(repo, ["data.csv", name], OPT_IN)
+    assert [item["file"] for item in mixed["unresolved"]] == [name]
+    assert mixed["unmatched_files"] == ["data.csv"]
+
+
+def test_opt_in_accepts_a_program_the_owner_named_exactly(repo):
+    (repo / "tests/test_beta.py").write_text(
+        "import importlib, os\nimportlib.import_module(os.environ['X'])\n",
+        encoding="utf-8",
+    )
+    (repo / "store.sql").write_text("select 1;\n", encoding="utf-8")
+    rule = {"changes": ["*.sql"], "checks": ["sql"], "dependency_mode": "supplement"}
+    glob = local_check.select_tests(repo, ["store.sql"], {**OPT_IN, "rules": [rule]})
+    assert glob["status"] == "unresolved"
+    rule["changes"] = ["store.sql"]
+    plan = local_check.select_tests(repo, ["store.sql"], {**OPT_IN, "rules": [rule]})
+    assert (plan["status"], plan["checks"]) == ("selected", ["sql"])
+    assert plan["unmatched_files"] == ["store.sql"]
+
+
 def test_opt_in_without_any_test_still_stops(repo):
     plan = local_check.select_tests(
         repo, ["data.csv"], {**OPT_IN, "test_patterns": ["none_*.py"]}

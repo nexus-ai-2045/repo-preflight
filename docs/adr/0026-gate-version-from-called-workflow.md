@@ -11,6 +11,7 @@
 - 取り出す検査スクリプトの版は、呼び出された workflow 自身の commit（`job.workflow_sha`）にする。呼び出し側が書くのは `uses:` の `@` だけになる。
 - `preflight-ref` は省略できる。渡されたときは照合だけに使い、`uses:` の SHA と違えば止める。古い書き方のまま `uses:` だけが上がった PR は、ここで赤になる。
 - `job.workflow_sha` が40桁の SHA でなければ止める。枝名やタグ名に置き換えない。
+- `uses:` の `@` に40桁の SHA が書かれていなければ止める。`job.workflow_sha` は `@main` やタグで呼ばれても40桁になるので、`job.workflow_ref` の `@` の後ろと比べる。repo-preflight 自身が `./` で呼ぶときは、実行中の commit の workflow が使われるので対象にしない。
 - 新しい版は、リポジトリごとに Dependabot の `github-actions` が PR で知らせる。Dependabot は SHA とその後ろの版の番号をそろえて上げるので、固定する SHA はタグの付いた版にする。
 - 自動ではマージしない。検査の版が上がると判定が変わるため、リポジトリごとに結果を見てからマージする。
 
@@ -23,11 +24,11 @@
 ## 影響
 
 - `preflight-ref` を渡している呼び出し側は、値が `uses:` と同じならそのまま動く。
-- GitHub Enterprise Server には `job.workflow_sha` が無く、このゲートは動かない。
+- GitHub Enterprise Server には `job.workflow_sha` と `job.workflow_ref` が無く、このゲートは動かない。
 - 同じリポジトリで repo-preflight をほかの用途にも取り出している場合は、その `ref` を `uses:` の行から読む（[手順](../publish-and-ci-gate.md#版を1か所で上げる)）。
 - 共通ゲートを置いていないリポジトリは、`source` action の `uses:` に版を書く。`ref:` や環境変数に書いた SHA は Dependabot が見ないので使わない。
 
 ## 見直す条件
 
-- GitHub が `job.workflow_sha` の意味を変えたとき。
+- GitHub が `job.workflow_sha` か `job.workflow_ref` の意味を変えたとき。
 - Dependabot の PR が届かないリポジトリが残ると分かったとき。

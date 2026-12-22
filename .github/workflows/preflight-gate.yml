@@ -35,9 +35,14 @@ jobs:
       - name: Resolve repo-preflight SHA from the called workflow
         env:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
+          WORKFLOW_REF: ${{ job.workflow_ref }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
           PREFLIGHT_REF: ${{ inputs.preflight-ref }}
         run: |
           [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "呼び出された workflow の commit SHA を読めません" >&2; exit 1; }
+          # workflow_sha は枝名やタグで呼ばれても40桁になる。uses に SHA が書かれたかは workflow_ref で見る。
+          # repo-preflight 自身が ./ で呼ぶときだけは、実行中の commit の workflow なので枝名でよい。
+          [[ -n "$WORKFLOW_REPOSITORY" && "$WORKFLOW_REPOSITORY" == "$GITHUB_REPOSITORY" || "$WORKFLOW_REF" == *"@$WORKFLOW_SHA" ]] || { echo "uses の @ には、枝名やタグではなく40桁の commit SHA を書いてください" >&2; exit 1; }
           [[ -z "$PREFLIGHT_REF" || "$PREFLIGHT_REF" == "$WORKFLOW_SHA" ]] || { echo "preflight-ref が uses の @ の SHA と違います。preflight-ref の行を消してください" >&2; exit 1; }
       # 呼び出し側と repo-preflight を別の場所へ置き、検査対象の作業ツリーを汚さない
       - name: Check out target repository

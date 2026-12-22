@@ -237,6 +237,8 @@ def test_hole4_検査の版は呼び出された_workflow_の_SHA_だけで決�
     guard = _gate_steps()[0]
     assert guard["env"] == {
         "WORKFLOW_SHA": "${{ job.workflow_sha }}",
+        "WORKFLOW_REF": "${{ job.workflow_ref }}",
+        "WORKFLOW_REPOSITORY": "${{ job.workflow_repository }}",
         "PREFLIGHT_REF": "${{ inputs.preflight-ref }}",
     }
     # 渡された preflight-ref は照合にだけ使い、取り出す版には使わない
@@ -247,12 +249,24 @@ def _sha_guard():
     return _step("Resolve repo-preflight SHA from the called workflow")["run"]
 
 
-def _run_guard(workflow_sha, preflight_ref):
+GATE = "nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml"
+
+
+def _run_guard(
+    workflow_sha,
+    preflight_ref,
+    called_ref=None,
+    workflow_repository="nexus-ai-2045/repo-preflight",
+    caller="example/caller",
+):
     return subprocess.run(
         [BASH, "-e", "-c", _sha_guard()],
         env={
             **os.environ,
             "WORKFLOW_SHA": workflow_sha,
+            "WORKFLOW_REF": f"{GATE}@{called_ref or workflow_sha}",
+            "WORKFLOW_REPOSITORY": workflow_repository,
+            "GITHUB_REPOSITORY": caller,
             "PREFLIGHT_REF": preflight_ref,
         },
         capture_output=True,
@@ -313,6 +327,24 @@ def test_hole4_uses_と違う_preflight_ref_は止まる(ref):
 @pytest.mark.parametrize("ref", ["", PINNED])
 def test_hole4_対照_省略か同じ_SHA_は通る(ref):
     assert _run_guard(PINNED, ref) == 0
+
+
+@pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
+@pytest.mark.parametrize(
+    "called_ref",
+    ["refs/heads/main", "refs/tags/v1.0.0", "main", PINNED[:12], "f" * 40],
+)
+@pytest.mark.parametrize("workflow_repository", ["nexus-ai-2045/repo-preflight", ""])
+def test_hole4_uses_が_SHA_でなければ止まる(called_ref, workflow_repository):
+    assert _run_guard(PINNED, "", called_ref, workflow_repository) != 0
+
+
+@pytest.mark.skipif(BASH is None, reason="workflow の段は bash で動く")
+def test_hole4_対照_自分のリポジトリの中で呼ぶときは枝名でよい():
+    own = "nexus-ai-2045/repo-preflight"
+    assert _run_guard(PINNED, "", "refs/pull/1/merge", own, own) == 0
+    # 両方が空なら同じリポジトリとはみなさない
+    assert _run_guard(PINNED, "", "refs/heads/main", "", "") != 0
 
 
 def test_hole4_取り出した版をSHAと照合する():
