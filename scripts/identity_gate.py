@@ -1631,6 +1631,12 @@ def pinned_gitleaks() -> str:
 
 
 def _gitleaks(repo: str, args: list[str]) -> bool:
+    # GIT_ATTR_SOURCE を空の tree にして、検査される側の .gitattributes（-diff・binary）で
+    # 差分の本文が「Binary files differ」に置き換わるのを防ぐ。
+    empty_tree = _git_bytes(
+        repo, ["hash-object", "-t", "tree", "--stdin"], keep_index=False, input=b""
+    )
+    env = {**os.environ, "GIT_ATTR_SOURCE": empty_tree.decode("ascii").strip()}
     result = subprocess.run(
         [
             pinned_gitleaks(),
@@ -1649,8 +1655,10 @@ def _gitleaks(repo: str, args: list[str]) -> bool:
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=env,
     )
-    if result.returncode not in (0, 1):
+    # gitleaks は呼び出した git が失敗しても終了コード 0 を返し、stderr に ERR を書くだけ。
+    if result.returncode not in (0, 1) or result.stderr.strip():
         raise RuntimeError("gitleaks_error")
     return result.returncode == 0
 
@@ -1851,17 +1859,17 @@ def staged_new_blobs(repo: str) -> list[tuple[str, str]]:
     return _raw_new_blobs(raw)
 
 
-def gitleaks_gif_range(repo: str, spec: list[str]) -> bool:
-    try:
-        return gif_gitleaks_clean(repo, range_new_blobs(repo, spec), keep_index=False)
-    except ValueError as exc:
-        raise RuntimeError(str(exc)) from None
-
-
 def gitleaks_range(repo: str, spec: list[str]) -> bool:
     """送る範囲だけ gitleaks で見る。GIF の拡張の本文も取り出して見る。"""
-    clean = _gitleaks(repo, [f"--log-opts={' '.join(spec)}"])
-    return gitleaks_gif_range(repo, spec) and clean
+    # git log は既定でマージコミットの差分を出さない。マージのときだけ入った変更も見る。
+    clean = _gitleaks(repo, [f"--log-opts={' '.join(['--remerge-diff', *spec])}"])
+    try:
+        gif_clean = gif_gitleaks_clean(
+            repo, range_new_blobs(repo, spec), keep_index=False
+        )
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from None
+    return clean and gif_clean
 
 
 def gitleaks_staged(repo: str) -> bool:
@@ -2004,17 +2012,17 @@ def main(argv: list[str]) -> int:
         help="--public で、pre-commit 用にこれから作る commit の名義とステージした差分（gitleaks 込み）を見る",
     )
     ap.add_argument(
-        "--gitleaks-gif",
+        "--gitleaks",
         action="store_true",
-        help="--range の範囲で足した・変えた GIF の拡張の本文だけを gitleaks で見る（CI の gitleaks の後に呼ぶ）",
+        help="--range の範囲を gitleaks だけで見る（足した・変えた GIF の拡張の本文を含む。CI の入口）",
     )
     ns = ap.parse_args(argv)
     if not (ns.message_file or ns.range or ns.pr_event or ns.pre_push or ns.staged):
         ap.error("検査対象を指定してください")
-    if ns.gitleaks_gif:
+    if ns.gitleaks:
         if not ns.range:
-            ap.error("--gitleaks-gif は --range と使ってください")
-        return gitleaks_gif_main(ns.repo, ns.range)
+            ap.error("--gitleaks は --range と使ってください")
+        return gitleaks_main(ns.repo, ns.range)
     if ns.public:
         return public_main(ns)
     if ns.pre_push or ns.staged or ns.allowed_identities:
@@ -2264,10 +2272,10 @@ def _explain_tool_error(exc: BaseException) -> None:
         )
 
 
-def gitleaks_gif_main(repo: str, rng: str) -> int:
-    """CI の入口。範囲で足した・変えた GIF の拡張の本文を gitleaks で見る。"""
+def gitleaks_main(repo: str, rng: str) -> int:
+    """CI の入口。範囲の差分と、足した・変えた GIF の拡張の本文を gitleaks で見る。"""
     try:
-        clean = gitleaks_gif_range(repo, [rng])
+        clean = gitleaks_range(repo, [rng])
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         if str(exc) == "gitleaks_unpinned":
             print(
@@ -2275,11 +2283,9 @@ def gitleaks_gif_main(repo: str, rng: str) -> int:
                 file=sys.stderr,
             )
         _explain_tool_error(exc)
-        print('{"status": "tool_error", "reason": "gif_secret_scan_unavailable"}')
+        print('{"status": "tool_error", "reason": "secret_scan_unavailable"}')
         return 2
-    return _report(
-        [] if clean else ["範囲の GIF の拡張の本文に秘密情報の形（gitleaks）"]
-    )
+    return _report([] if clean else ["範囲に秘密情報の形（gitleaks）"])
 
 
 if __name__ == "__main__":

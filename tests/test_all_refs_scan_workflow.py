@@ -208,7 +208,9 @@ def test_logs_only_counts_and_kinds():
         assert lines, call
         for line in lines:
             assert re.search(
-                r">\s*\"?\$work/\w+\.out\"?\s+2>&1|> /dev/null 2>&1", line
+                r">\s*\"?\$work/\w+\.out\"?\s+2>&1"
+                r"|> /dev/null 2>&1|> /dev/null 2> \"\$work/gitleaks\.err\"",
+                line,
             ), line
     # git の出力（ref 名・ファイル名・作者を含みうる）はどれもログへ流さない
     for line in shell_lines(all_run_text()):

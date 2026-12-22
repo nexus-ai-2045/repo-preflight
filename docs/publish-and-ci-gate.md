@@ -29,9 +29,10 @@ python scripts/publish_gate.py --repo /path/to/clone --apply --confirm OWNER/NAM
 1. 公開するowner/repository名とbranch・tag名の非公開名義照合が通る。名前の照合を実行できなければ停止する。origin が GitHub で、`--github OWNER/NAME` を付けたならそれと一致する
 2. 手元が origin の default branch と同じ commit で、origin の全 branch / tag を取得済み。各branch・tagの先端OIDをローカルrefまたはHEADから照合する
 3. `readiness_scan.py` の全体検査（削除済みを含む全履歴）が `pass`
-4. HEAD に共通 CI ゲート（`preflight-gate.yml` を job の `uses` で呼ぶ workflow、「2.」）と、同じ job が使う基準値ファイル（既定 `.repo-preflight/ratchet-baseline.json`、`baseline:` を渡していればその path）がある。無ければ `ci_gate_missing` / `ratchet_baseline_missing` で止まる。ここで確かめるのはHEADにあるファイルです。対象branchでの起動、実行結果、必須チェックの設定はGitHub上で確認します
-5. 人が確認したdry-runの `next` に従い、`--apply`、対象名、`reviewed_snapshot` を渡す。対象名だけを渡す従来の呼び出しは停止する
-6. 切り替えの直前に対象のリポジトリID、公開範囲、archive状態、default branch、branch・tagの名前と先端OIDを再取得し、検査前と一致する
+4. 固定した版の gitleaks（CI と同じ版と設定）が、origin の全 branch / tag の履歴で秘密情報の形を見つけない。見つければ `gitleaks_found_secret`、実行できなければ `gitleaks_missing` などの `tool_error` で止まる
+5. HEAD に共通 CI ゲート（`preflight-gate.yml` を job の `uses` で呼ぶ workflow、「2.」）と、同じ job が使う基準値ファイル（既定 `.repo-preflight/ratchet-baseline.json`、`baseline:` を渡していればその path）がある。無ければ `ci_gate_missing` / `ratchet_baseline_missing` で止まる。ここで確かめるのはHEADにあるファイルです。対象branchでの起動、実行結果、必須チェックの設定はGitHub上で確認します
+6. 人が確認したdry-runの `next` に従い、`--apply`、対象名、`reviewed_snapshot` を渡す。対象名だけを渡す従来の呼び出しは停止する
+7. 切り替えの直前に対象のリポジトリID、公開範囲、archive状態、default branch、branch・tagの名前と先端OIDを再取得し、検査前と一致する
 
 未取得のrefがあれば `remote_refs_not_fetched` で停止します。対象のbranch・tagをローカルrefへfetchして再実行してください。検査した履歴が一致しない場合は `scan_history_differs_from_review`、承認後に公開対象が変わった場合は `reviewed_snapshot_mismatch` で停止します。どちらもdry-runからやり直してください。最終照合とGitHubの公開操作は別々の要求です。切り替えが終わるまで、他の人や自動処理からのpush・タグ作成・設定変更を止めてください。
 
@@ -40,6 +41,8 @@ python scripts/publish_gate.py --repo /path/to/clone --apply --confirm OWNER/NAM
 **ラチェットの基準値は使いません。** 基準値で CI を通している既存の指摘（履歴に残った個人の path など）があると、公開コマンドは止まります。CI が緑でも公開できるとは限らない、という点に注意してください。
 
 全体検査には名義検査（`identity_gate`）も含まれるため、公開コマンドを実行する手元には非公開設定（`PREFLIGHT_PRIVATE_PATTERNS_FILE` または `PREFLIGHT_PRIVATE_PATTERNS`）と、`PUBLIC_IDENTITY_DENYLIST` が指す非公開の照合リストが必要です。値はリポジトリの外で管理してください。
+
+gitleaks は `PATH` か `REPO_PREFLIGHT_GITLEAKS` から探し、固定したハッシュと違えば止まります。無ければ `python scripts/install_pinned_gitleaks.py --dest <置き場所>` で入れてください。
 
 レビュー済みの例外を使う repo は `--reviewed-secret-exceptions` をそのまま渡せます。
 

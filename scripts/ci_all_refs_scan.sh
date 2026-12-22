@@ -266,8 +266,11 @@ scan_commit() {
   fi
   # 鍵。値は report にだけ伏せ字で書き、ログには規則の種類と件数だけを出す。
   report="$work/gitleaks-$index.json"
-  if ! gitleaks git --no-banner --redact --log-level error --config "$tool/.gitleaks.toml" \
-      --log-opts=HEAD --report-format json --report-path "$report" "$scan" > /dev/null 2>&1; then
+  # git が失敗しても gitleaks は 0 を返すので、stderr の有無も見る。属性とマージの扱いは identity_gate._gitleaks と同じ。
+  if ! GIT_ATTR_SOURCE="$(git -C "$scan" hash-object -t tree --stdin < /dev/null 2>/dev/null)" \
+      gitleaks git --no-banner --redact --log-level error --config "$tool/.gitleaks.toml" \
+      --log-opts="--remerge-diff HEAD" --report-format json --report-path "$report" "$scan" > /dev/null 2> "$work/gitleaks.err" \
+      || [ -s "$work/gitleaks.err" ]; then
     python "$root/summarize.py" gitleaks "$report" "${where}: gitleaks"
     failed=1
   fi

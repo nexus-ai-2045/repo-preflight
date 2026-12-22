@@ -30,6 +30,15 @@ def public_name_policy(tmp_path, monkeypatch):
     monkeypatch.delenv("PUBLIC_IDENTITY_GUARD_SCRIPT", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def gitleaks_calls(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        p, "gitleaks_range", lambda repo, spec: calls.append((repo, spec)) or True
+    )
+    return calls
+
+
 def test_missing_git_reports_tool_error(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PATH", str(tmp_path))
     assert p.main(["--repo", str(tmp_path)]) == 2
@@ -232,6 +241,52 @@ def test_検査がpassでなければ公開しない():
     assert result["status"] == "blocked"
     assert result["failed_checks"] == ["personal_path_scan"]
     assert runner.edit_calls() == []
+
+
+def test_gitleaks_checks_every_published_ref(gitleaks_calls):
+    tag = "b" * 40
+    runner = FakeRunner(refs=[(HEAD, "refs/heads/main"), (tag, "refs/tags/v1")])
+    assert run(runner)["status"] == "ready"
+    assert gitleaks_calls == [(str(REPO), [HEAD, tag])]
+
+
+def test_secret_found_only_by_gitleaks_blocks_publication(monkeypatch):
+    preview = run(FakeRunner())
+    monkeypatch.setattr(p, "gitleaks_range", lambda repo, spec: False)
+    runner = FakeRunner()
+    result = run(
+        runner,
+        apply=True,
+        confirm=SLUG,
+        reviewed_snapshot=preview["reviewed_snapshot"],
+    )
+    assert (result["status"], result["issue"]) == ("blocked", "gitleaks_found_secret")
+    assert not runner.edit_calls()
+
+
+@pytest.mark.parametrize(
+    ("error", "issue"),
+    [
+        (RuntimeError("gitleaks_missing"), "gitleaks_missing"),
+        (RuntimeError("gitleaks_unpinned"), "gitleaks_unpinned"),
+        (RuntimeError("gitleaks_error"), "gitleaks_error"),
+        (RuntimeError("/private/detail"), "gitleaks_history_unreadable"),
+        (
+            subprocess.CalledProcessError(128, ["git", "/private/detail"]),
+            "gitleaks_history_unreadable",
+        ),
+    ],
+)
+def test_gitleaks_that_cannot_run_is_not_a_pass(monkeypatch, error, issue):
+    def fail(repo, spec):
+        raise error
+
+    monkeypatch.setattr(p, "gitleaks_range", fail)
+    runner = FakeRunner()
+    result = run(runner)
+    assert (result["status"], result["issue"]) == ("tool_error", issue)
+    assert "/private/detail" not in json.dumps(result)
+    assert not runner.edit_calls()
 
 
 def test_検査のtool_errorも公開しない():

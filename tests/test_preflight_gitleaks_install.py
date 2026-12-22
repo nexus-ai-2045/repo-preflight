@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.parametrize("failure", [None, "archive", "binary", "git-scan", "gif-scan"])
+@pytest.mark.parametrize("failure", [None, "archive", "binary", "scan"])
 @pytest.mark.parametrize("has_base", [False, True])
 def test_install_and_scans_use_trusted_pins_and_stop_on_failure(
     tmp_path, failure, has_base
@@ -32,10 +32,7 @@ def test_install_and_scans_use_trusted_pins_and_stop_on_failure(
         ROOT / "scripts/install_pinned_gitleaks.py",
         tool / "scripts/install_pinned_gitleaks.py",
     )
-    binary = (
-        b'#!/bin/sh\nprintf "%s\\n" "$*" >> "$SCAN_RECEIPT"\n'
-        b'exit "${SCAN_STATUS:-0}"\n'
-    )
+    binary = b"#!/bin/sh\nexit 0\n"
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
         member = tarfile.TarInfo("gitleaks")
@@ -78,9 +75,9 @@ def test_install_and_scans_use_trusted_pins_and_stop_on_failure(
     )
     (tool / "scripts/identity_gate.py").write_text(
         "import json, os, pathlib, shutil, sys\n"
-        "pathlib.Path('gif.json').write_text(json.dumps(\n"
+        "pathlib.Path('scan.json').write_text(json.dumps(\n"
         "    {'args': sys.argv[1:], 'gitleaks': shutil.which('gitleaks')}))\n"
-        "raise SystemExit(int(os.environ['GIF_STATUS']))\n",
+        "raise SystemExit(int(os.environ['SCAN_STATUS']))\n",
         encoding="utf-8",
     )
     target = tmp_path / "target"
@@ -92,9 +89,7 @@ def test_install_and_scans_use_trusted_pins_and_stop_on_failure(
         GIT_TEMPLATE_DIR=str(tmp_path / "empty-template"),
         TEST_PYTHON=sys.executable,
         RUNNER_TEMP=str(tmp_path / "runner"),
-        SCAN_RECEIPT=str(tmp_path / "scan.txt"),
-        SCAN_STATUS="1" if failure == "git-scan" else "0",
-        GIF_STATUS="2" if failure == "gif-scan" else "0",
+        SCAN_STATUS="2" if failure == "scan" else "0",
     )
     (tmp_path / "empty-template").mkdir()
     subprocess.run(["git", "init", "-q", str(target)], env=env, check=True)
@@ -152,21 +147,11 @@ def test_install_and_scans_use_trusted_pins_and_stop_on_failure(
     if failure in {"archive", "binary"}:
         assert result.returncode != 0
         assert not installed.exists()
-        assert not (tmp_path / "scan.txt").exists()
-        assert not (tmp_path / "gif.json").exists()
+        assert not (tmp_path / "scan.json").exists()
         return
     assert installed.read_bytes() == binary
-    scan = (tmp_path / "scan.txt").read_text()
     opts = "refs/remotes/origin/preflight-event-base..HEAD" if has_base else "HEAD"
-    assert scan == (
-        "git --no-banner --redact --config tool/.gitleaks.toml "
-        f"--log-opts={opts} target\n"
-    )
-    if failure == "git-scan":
-        assert result.returncode != 0
-        assert not (tmp_path / "gif.json").exists()
-        return
-    gif = json.loads((tmp_path / "gif.json").read_text())
-    assert gif["args"] == ["--repo", "target", "--range", opts, "--gitleaks-gif"]
-    assert Path(gif["gitleaks"]) == installed
-    assert result.returncode == (2 if failure == "gif-scan" else 0)
+    scan = json.loads((tmp_path / "scan.json").read_text())
+    assert scan["args"] == ["--repo", "target", "--range", opts, "--gitleaks"]
+    assert Path(scan["gitleaks"]) == installed
+    assert result.returncode == (2 if failure == "scan" else 0)

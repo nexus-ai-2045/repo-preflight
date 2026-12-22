@@ -137,7 +137,7 @@ def staged(repo):
 
 
 def ci_range(repo, rng):
-    return _run("--repo", str(repo), "--range", rng, "--gitleaks-gif")
+    return _run("--repo", str(repo), "--range", rng, "--gitleaks")
 
 
 def pre_push(repo, base, head):
@@ -243,12 +243,44 @@ def test_broken_gif_is_not_clean(repo):
     assert "GIF" in result.stderr
 
 
-def test_ci_runs_the_gif_scan_after_gitleaks():
+@needs_gitleaks
+@pytest.mark.parametrize("attribute", ["-diff", "binary"])
+def test_attributes_of_the_scanned_repo_cannot_hide_a_key(repo, attribute):
+    base = _git(repo, "rev-parse", "HEAD")
+    head = _commit(
+        repo,
+        {
+            ".gitattributes": f"*.txt {attribute}\n".encode(),
+            "note.txt": f"token = {KEY}\n".encode(),
+        },
+    )
+    assert ci_range(repo, f"{base}..HEAD").returncode == 1
+    assert pre_push(repo, base, head).returncode == 1
+
+
+@needs_gitleaks
+def test_key_added_only_by_a_merge_commit_is_found(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-qb", "side")
+    _commit(repo, {"side.txt": b"side\n"})
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, {"main.txt": b"main\n"})
+    _git(repo, "merge", "-q", "--no-commit", "side")
+    _commit(repo, {"note.txt": f"token = {KEY}\n".encode()})
+    assert ci_range(repo, f"{base}..HEAD").returncode == 1
+
+
+@needs_gitleaks
+def test_git_failure_inside_gitleaks_is_not_clean(repo):
+    module = _gate_module()
+    with pytest.raises(RuntimeError, match="gitleaks_error"):
+        module._gitleaks(str(repo), ["--log-opts=--no-such-option HEAD"])
+
+
+def test_ci_uses_the_shared_gitleaks_entry():
     text = (ROOT / ".github/workflows/preflight-gate.yml").read_text(encoding="utf-8")
-    git_scan = text.index('"$dir/gitleaks" git ')
-    gif_scan = text.index("--gitleaks-gif")
-    assert git_scan < gif_scan
-    line = text[text.rindex("\n", 0, gif_scan) : gif_scan]
+    assert '"$dir/gitleaks" git ' not in text
+    line = next(line for line in text.splitlines() if line.endswith(" --gitleaks"))
     assert 'PATH="$dir:$PATH"' in line
 
 
@@ -346,7 +378,7 @@ def test_gif_ci_entry_rejects_malformed_gce(repo):
             str(repo),
             "--range",
             "HEAD~1..HEAD",
-            "--gitleaks-gif",
+            "--gitleaks",
         ],
         capture_output=True,
         text=True,
