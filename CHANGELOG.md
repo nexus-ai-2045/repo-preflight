@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### PDF 検査の固定版を pypdf 7.4.1 に上げる
+
+- `media`・`test` の pypdf を 7.3.1 から 7.4.1 に上げました。ASCII85 の展開と、展開した中身の保持に上限を付ける安全面の修正を含みます。
+- `scripts/media_identity.py` の版の照合を 7.4.1 にし、中身が変わった内部実装 2 つ（`pypdf._reader`・`pypdf.generic._data_structures`）の SHA-256 を 7.4.1 の wheel から取り直しました。`pypdf.generic._utils` は同じ中身でした。
+- pypdf 7.4 は、XRef stream の中の `/XRefStm` を読めなくても警告だけで続けます。その PDF を合格にしないことを試験で固定しました。
+- 検査用の PyYAML の固定を 6.0.4 から 6.0.5 に上げました。
+
 ### gitleaks の見落としを塞ぐ
 
 - 公開コマンドが、公開される全 branch / tag の履歴を固定した版の gitleaks でも調べるようにしました。これまでは内蔵の規則だけを見ていて、gitleaks だけが見つける形（Google API キー、base64 の鍵、`.env` のパスワードなど）が残っていても `ready` になりました。公開コマンドを使う環境には固定した版の gitleaks が必要です。
