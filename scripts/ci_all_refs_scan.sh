@@ -221,6 +221,12 @@ checkout_quietly() {
 }
 # 同じ commit は一度だけ検査する。各処理の出力と Git の参照は互いに共有しない。
 root="$work"
+# gitleaks が呼んだ git が 0 で終わったか。判定は identity_gate と同じ関数。
+git_finished() {
+  python -c 'import sys; sys.path.insert(0, sys.argv[1]); import identity_gate; sys.exit(not identity_gate.git_finished(*sys.argv[2:]))' \
+    "$tool/scripts" "$1" "$2" > /dev/null 2>&1
+}
+
 scan_commit() {
   local index="$1" sha="$2" where="$3" failed=0
   local work="$root/task-$index" scan="$root/repo-$index"
@@ -266,12 +272,17 @@ scan_commit() {
   fi
   # 鍵。値は report にだけ伏せ字で書き、ログには規則の種類と件数だけを出す。
   report="$work/gitleaks-$index.json"
-  if ! gitleaks git --no-banner --redact --log-level error --config "$tool/.gitleaks.toml" \
-      --log-opts=HEAD --report-format json --report-path "$report" "$scan" > /dev/null 2>&1; then
+  # git が失敗しても gitleaks は 0 を返すので、stderr の有無と git の終了の記録も見る。
+  # 属性・マージ・終了の記録の扱いは identity_gate._gitleaks と同じ。
+  if ! GIT_TRACE2_EVENT="$work/gitleaks-git.jsonl" GIT_ATTR_SOURCE="$(git -C "$scan" hash-object -t tree --stdin < /dev/null 2>/dev/null)" \
+      gitleaks git --no-banner --redact --log-level error --config "$tool/.gitleaks.toml" \
+      --log-opts="--remerge-diff HEAD" --report-format json --report-path "$report" "$scan" > /dev/null 2> "$work/gitleaks.err" \
+      || [ -s "$work/gitleaks.err" ] \
+      || ! git_finished "$work/gitleaks-git.jsonl" log; then
     python "$root/summarize.py" gitleaks "$report" "${where}: gitleaks"
     failed=1
   fi
-  rm -rf "$scan" "$report" "$work/identity.out" "$work/ratchet.out" "$work/checkout.out" > /dev/null 2>&1 || true
+  rm -rf "$scan" "$report" "$work/gitleaks-git.jsonl" "$work/identity.out" "$work/ratchet.out" "$work/checkout.out" > /dev/null 2>&1 || true
   return "$failed"
 }
 

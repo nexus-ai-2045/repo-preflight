@@ -1,6 +1,12 @@
 # Changelog
 
-## 未リリース
+## Unreleased
+
+### gitleaks の見落としを塞ぐ
+
+- 公開コマンドが、公開される全 branch / tag の履歴を固定した版の gitleaks でも調べるようにしました。これまでは内蔵の規則だけを見ていて、gitleaks だけが見つける形（Google API キー、base64 の鍵、`.env` のパスワードなど）が残っていても `ready` になりました。公開コマンドを使う環境には固定した版の gitleaks が必要です。
+- gitleaks が呼び出した git が失敗したとき、合格ではなく `tool_error` にします。git が何も出さずに失敗したときと、途中で強制終了されたときも、git 自身の終了の記録（trace2）で見分けます。ステージした差分の検査も同じです。
+- マージコミットだけに入った変更と、`.gitattributes` の `-diff`・`binary` で差分を隠したファイルも調べます。pre-push、共通 CI ゲート、全 ref 検査に共通です。
 
 ### dependabot だけが作った PR の題名と本文の日本語検査を外す
 

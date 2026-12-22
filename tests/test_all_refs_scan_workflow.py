@@ -208,7 +208,9 @@ def test_logs_only_counts_and_kinds():
         assert lines, call
         for line in lines:
             assert re.search(
-                r">\s*\"?\$work/\w+\.out\"?\s+2>&1|> /dev/null 2>&1", line
+                r">\s*\"?\$work/\w+\.out\"?\s+2>&1"
+                r"|> /dev/null 2>&1|> /dev/null 2> \"\$work/gitleaks\.err\"",
+                line,
             ), line
     # git の出力（ref 名・ファイル名・作者を含みうる）はどれもログへ流さない
     for line in shell_lines(all_run_text()):
@@ -471,6 +473,28 @@ fi
     assert "検査 1/5" in result.stderr and "gitleaks" in result.stderr
     assert "緑: 全 ref" not in result.stdout
     assert_nothing_personal(result)
+
+
+@needs_tools
+@pytest.mark.parametrize("ending", ["exit 128", "kill -9 $$"])
+def test_silent_git_failure_inside_gitleaks_is_red(tmp_path, origin, ending):
+    fake = tmp_path / "fake-git"
+    fake.mkdir()
+    probe = fake / "git"
+    probe.write_text(
+        f'#!/bin/sh\ncase "$*" in *"log -p -U0"*) {ending};; esac\n'
+        f'exec "{shutil.which("git")}" "$@"\n',
+        encoding="utf-8",
+    )
+    probe.chmod(0o755)
+    result = run_scan(
+        tmp_path,
+        origin,
+        extra_env={"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"},
+    )
+    assert result.returncode == 1
+    assert "gitleaks: gitleaks を実行できません" in result.stderr
+    assert "緑: 全 ref" not in result.stdout
 
 
 @needs_tools

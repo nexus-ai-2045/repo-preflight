@@ -2,6 +2,7 @@
 
 import io
 import hashlib
+import shutil
 import subprocess
 import sys
 
@@ -147,7 +148,11 @@ def test_mp3_actual_entry_decodes_and_missing_decoder_stops(tmp_path, monkeypatc
     path = make_av(tmp_path, "mp3")
     (repo / "sound.mp3").write_bytes(path.read_bytes())
     assert private_result(repo)["status"] == "pass"
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    # ffmpeg が /usr/bin にある環境でも「無い」状態を作れるように、git だけの PATH にする。
+    git_only = tmp_path / "git-only-bin"
+    git_only.mkdir()
+    (git_only / "git").symlink_to(shutil.which("git"))
+    monkeypatch.setenv("PATH", str(git_only))
     result = private_result(repo)
     assert result["status"] == "tool_error"
     assert result["reason"] == "private_identity_media_dependency_unavailable"
