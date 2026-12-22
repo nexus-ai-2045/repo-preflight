@@ -1383,6 +1383,22 @@ def test_hybrid_table_companion_and_exact_duplicate_source_spans():
 
 
 @requires_pdf
+@pytest.mark.parametrize("target", ["garbage", "previous"])
+def test_xref_stream_companion_is_never_silently_accepted(target):
+    # pypdf 7.4 は XRef stream の中の /XRefStm の読取り失敗を警告だけで続ける。
+    # 読めない companion も、読めた companion も、合格にしてはいけない。
+    from pypdf.generic import NumberObject
+
+    def mutation(stream, reader):
+        value = 3 if target == "garbage" else int(stream["/Prev"])
+        stream[NameObject("/XRefStm")] = NumberObject(value)
+
+    data = mutate_final_xref(incremental_pdf(), mutation)
+    with pytest.raises(ValueError, match="unverified|unsupported_region"):
+        scan(data, "pdf")
+
+
+@requires_pdf
 def test_older_forbidden_action_is_not_hidden_by_new_dictionary():
     from pypdf.generic import IndirectObject
 
