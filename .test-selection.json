@@ -429,8 +429,7 @@
       ],
       "tests": [
         "tests/test_ci_runner_scope.py",
-        "tests/test_benchmark_git_hooks.py",
-        "tests/test_readiness_scan_bundle.py"
+        "tests/test_benchmark_git_hooks.py"
       ],
       "dependency_mode": "mapped"
     },

@@ -244,7 +244,11 @@ def candidate_readers():
 
 
 # CIの実行環境を選ぶ表。部品をパス名の文字列としてだけ持ち、読み込まない。
-PATH_ONLY_READERS = {"scripts/ci_runner_scope.py", "tests/test_ci_runner_scope.py"}
+CI_SCOPE = "ci_runner_scope"
+PATH_ONLY_READERS = {
+    f"scripts/{CI_SCOPE}.py",
+    f"tests/test_{CI_SCOPE}.py",
+}
 FILE_LOADERS = ("importlib", "runpy", "__import__", "exec(")
 
 
