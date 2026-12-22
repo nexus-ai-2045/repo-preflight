@@ -25,6 +25,7 @@
 - `preflight-ref` を渡している呼び出し側は、値が `uses:` と同じならそのまま動く。
 - GitHub Enterprise Server には `job.workflow_sha` が無く、このゲートは動かない。
 - 同じリポジトリで repo-preflight をほかの用途にも取り出している場合は、その `ref` を `uses:` の行から読む（[手順](../publish-and-ci-gate.md#版を1か所で上げる)）。
+- 共通ゲートを置いていないリポジトリは、`source` action の `uses:` に版を書く。`ref:` や環境変数に書いた SHA は Dependabot が見ないので使わない。
 
 ## 見直す条件
 

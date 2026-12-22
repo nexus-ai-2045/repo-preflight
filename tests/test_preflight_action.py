@@ -68,3 +68,22 @@ def test_reviewed_identity_file_forwarding_is_confined(tmp_path, mode):
                 else tool / "references/public-commit-identities.json"
             ).resolve()
         )
+
+
+def test_source_action_returns_its_own_checkout(tmp_path):
+    source = (ROOT / ".github/actions/source/action.yml").read_text(encoding="utf-8")
+    script = textwrap.dedent(source.split("      run: |\n", 1)[1])
+    output = tmp_path / "output"
+    subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SOURCE_ACTION_PATH": str(ROOT / ".github/actions/source"),
+            "GITHUB_OUTPUT": str(output),
+        },
+        check=True,
+    )
+    key, root = output.read_text(encoding="utf-8").strip().split("=", 1)
+    assert key == "root"
+    assert Path(root).samefile(ROOT)

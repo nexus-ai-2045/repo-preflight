@@ -125,6 +125,15 @@ updates:
           persist-credentials: false
 ```
 
+共通ゲートを置いていないリポジトリで試験の選択だけを使うときは、`source` action の `uses:` に版を書きます。Dependabot は同じように上げます。
+
+```yaml
+      - name: repo-preflight を用意
+        id: preflight
+        uses: nexus-ai-2045/repo-preflight/.github/actions/source@<承認済み commit SHA> # vX.Y.Z
+      - run: python "${{ steps.preflight.outputs.root }}/scripts/local_check.py" --repo . --ci
+```
+
 ### 全 ref の定期検査（repo-preflight 本体）
 
 通常のPR・pushのCIは、そのイベントのcommitから辿れる履歴だけを見ます。PRの無い枝・タグ・閉じたPRのheadは、本体では `.github/workflows/all-refs-scan.yml` が毎日（03:17 UTC）と手動実行で見ます。監査器・規則・許可一覧・基準値を変更したmainへのpushでも、同じ全ref検査を実行します。分割したscanner部品も対象とし、通常の文書・テストだけの変更では追加起動しません。対象pathの正本は同workflowの `push.paths` です。検査本体と読み取り専用の権限は共通です。
