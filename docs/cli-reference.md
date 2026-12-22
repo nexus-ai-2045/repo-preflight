@@ -299,7 +299,7 @@ text比較は合計200万文字またはold/new行数の積1600万を上限に�
 
 ### 関連テストの選択と解析の境界
 
-テストの対象と必要な環境は各repositoryが所有します。共通ゲートは利用側のpytestを一律に起動しません。差分の選択処理は `scripts/local_check.py` で再利用でき、対象・根拠・未解決と版hashを返します。コマンドと設定は[関連検査の運用](../OPERATIONS.md)を参照してください。各repositoryのpolicyがroot・関連範囲・明示対応を定め、runnerが選択したtestと必要な検査を実行します。CIと通常の選択検査では、対応不明を全件実行や対象なしへ置き換えません。互換入口での全件切り替えの条件は[運用手順](../OPERATIONS.md)を参照してください。
+テストの対象と必要な環境は各repositoryが所有します。共通ゲートは利用側のpytestを一律に起動しません。差分の選択処理は `scripts/local_check.py` で再利用でき、対象・根拠・未解決と版hashを返します。コマンドと設定は[関連検査の運用](../OPERATIONS.md)を参照してください。各repositoryのpolicyがroot・関連範囲・明示対応を定め、runnerが選択したtestと必要な検査を実行します。CIと通常の選択検査では、対応不明を全件実行や対象なしへ置き換えません。例外は、持ち主がpolicyで `unmatched_files` を選んだ場合だけです。互換入口での全件切り替えの条件は[運用手順](../OPERATIONS.md)を参照してください。
 
 本repository自身も [`.test-selection.json`](../.test-selection.json) と同じ選択入口をCI・手元で使います。文書metadataの明示対応と、実際に処理が読み取る契約・設定の依存を区別します。共有ゲートの固定SHAを更新するだけでは、利用側に別に書かれたテストworkflowは変更されません。
 
@@ -310,6 +310,8 @@ object属性の内容や、外部関数によるmodule namespace書換えを一�
 `source_roots` / `test_roots` はrepository相対のディレクトリまたは個別ファイルを指定できます。ディレクトリは再帰列挙し、ファイルは一件だけを親ディレクトリ基準で解析します。重複は一度だけ解析し、`"."` と既存のpath・symlink境界検査を維持します。宣言外の新しいコード変更は、明示ruleがなければ未知として停止します。
 
 ruleの `dependency_mode: "supplement"` は必須の `tests` / `checks` を追加し、依存解析modeは決めません。他の一致ruleが無ければ `auto`、明示 `auto` が一件でもあれば `auto`、残りがすべて `mapped` の場合だけownerの完全な対応表を使います。未知modeと未解決の依存は、CIと通常の選択検査では停止し、全件実行へ切り替えません。
+
+policyの `"unmatched_files": "all_tests"` は、範囲を決めるruleに当たらないファイルのために未解決になる場合だけ、全テストと全check IDを選びます。省略時と `"stop"` は停止します。planの `unmatched_files` に対象のファイルを、CIの要約の `unmatched_count` に件数を出します。`conftest.py` の変更、ruleの誤り、repository外への参照、`auto` を明示したファイルの未解決は、設定しても停止します。選んだ理由は[ADR-0027](adr/0027-owner-opt-in-all-tests-for-unmatched-files.md)にあります。
 
 条件付きの `toml_only_keys` は、Gitの比較元と現在のTOMLを読み、指定したキー以外が同じと確認できた場合に限り `tests` を選びます。別のキーが変わった場合や比較できない場合は、明示された `toml_other_tests` を使います。指定がなければ、従来どおり他の規則と依存解析で判定します。
 

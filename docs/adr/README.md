@@ -53,3 +53,5 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 - [ADR-0024: dependabot の PR を、日本語の題名と Python 3.9 の約束に合わせる](0024-dependabot-pr-japanese-and-python39.md) — Proposed。題名は prefix で日本語、本文の見出しだけ dependabot を免除、範囲の下限は上げない。
 
 - [ADR-0026: 検査の版は `uses` の1か所で決め、更新はDependabotのPRで届ける](0026-gate-version-from-called-workflow.md) — Proposed。検査スクリプトの版を `job.workflow_sha` にそろえる。
+
+- [ADR-0027: 規則の無い変更で全試験を動かすことを、リポジトリの持ち主が選べるようにする](0027-owner-opt-in-all-tests-for-unmatched-files.md) — Proposed。既定は止めるまま。
