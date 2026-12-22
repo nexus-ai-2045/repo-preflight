@@ -18,5 +18,4 @@ jobs:
   preflight:
     uses: ./.github/workflows/preflight-gate.yml
     with:
-      preflight-ref: ${{ github.sha }}
       baseline: .repo-preflight/ratchet-baseline.json
