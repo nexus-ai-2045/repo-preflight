@@ -159,8 +159,6 @@ def _make_repo(tmp_path):
     _run_git(repo, "config", "user.email", "test-author@example.invalid")
     for name in SCAN.REQUIRED:
         body = f"# {name}\n"
-        if name == SCAN.REVIEW_RECORD:
-            body += SCAN.REVIEW_RECORD_MARKER + "\n"
         (repo / name).write_text(body, encoding="utf-8")
     _run_git(repo, "add", ".")
     _run_git(repo, "commit", "-q", "-m", "初期")

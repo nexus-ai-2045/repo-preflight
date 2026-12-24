@@ -1,6 +1,6 @@
 # repo-preflight Agent Rules
 
-作業前に [リポジトリの目的](REPO_GOAL.md) と [公開範囲](PREFLIGHT.md) を確認する。
+作業前に [リポジトリの目的](REPO_GOAL.md) と [公開範囲](REPO_GOAL.md#公開範囲) を確認する。
 
 ## Repository identity
 

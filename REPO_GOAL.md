@@ -4,4 +4,24 @@ GitHubへの初回送信、PR作成、マージ、公開、リリースの前に
 
 検査器は人、AI、CIに、検査した範囲、停止理由、確認が必要な項目を返します。対象と操作を人が確認してから、呼び出し側が先へ進みます。
 
-このリポジトリの公開対象は [PREFLIGHT.md](PREFLIGHT.md)、操作ごとの承認条件は [AGENTS.md](AGENTS.md)、検証とリリースの手順は [OPERATIONS.md](OPERATIONS.md) に記載しています。
+操作ごとの承認条件は [AGENTS.md](AGENTS.md)、検証とリリースの手順は [OPERATIONS.md](OPERATIONS.md) に記載しています。
+
+## 公開範囲
+
+公開するもの:
+
+- 読み取り専用の検査CLI、その自動テスト、文書、AI用の [skill](SKILL.md)、テンプレート
+- [MIT License](LICENSE) と [セキュリティ報告方針](SECURITY.md)
+- このリポジトリ自身のCI設定と、過去の合成テストを識別する照合値
+
+公開しないもの:
+
+- 個別リポジトリのcommit SHA、CI run ID、検査日時
+- ローカル絶対パス、アカウント情報、通知先
+- 個別案件の秘密情報の検査結果や人間レビューの記録
+
+個別の検査結果は、対象リポジトリ側または非公開の運用記録へ保存し、ここへcommitしません。
+
+## 停止線
+
+公開範囲を変えるときは、[公開コマンド](docs/publish-and-ci-gate.md)の dry-run で対象を確認し、明示承認後に実行します。GitHubはファイル以外にコミット履歴、PR、コメントも公開するため、検査の対象外の情報も人が確認します。`status: pass` は公開してよいことを保証しません。詳しくは [保証する範囲](docs/guarantees-and-limits.md) を見てください。

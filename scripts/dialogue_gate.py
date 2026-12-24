@@ -269,11 +269,7 @@ def build_proposals_from_scan(
                 proposed={
                     "action": "create_from_template_or_scaffold",
                     "path": name,
-                    "template_hint": (
-                        "assets/PREFLIGHT.template.md"
-                        if name == "PREFLIGHT.md"
-                        else f"create minimal {name}"
-                    ),
+                    "template_hint": f"create minimal {name}",
                 },
                 options=_yes_no_options(
                     f"{name} を作成する",
@@ -281,23 +277,6 @@ def build_proposals_from_scan(
                 ),
                 default="yes",
                 why="必須文書欠落のまま見せる相手を広げない",
-            )
-        )
-    for name in docs.get("invalid") or []:
-        proposals.append(
-            _proposal(
-                id=f"fix_invalid_{name.replace('.', '_').lower()}",
-                kind="invalid_artifact",
-                severity="required",
-                question=(
-                    f"{name} はありますが review 記録として無効です"
-                    "（PREFLIGHT なら marker 不足など）。"
-                    "正しい内容に直しますか?"
-                ),
-                current={"path": name, "status": "invalid"},
-                proposed={"action": "repair_review_record", "path": name},
-                options=_yes_no_options("直す", "直さず停止する"),
-                default="yes",
             )
         )
 
@@ -655,8 +634,7 @@ def build_create_repo_proposals(*, scan_available: bool) -> list[dict[str, Any]]
             kind="scaffold",
             severity="recommended",
             question=(
-                "README / LICENSE / SECURITY / CONTRIBUTING / PREFLIGHT を"
-                "作成時に揃えますか?"
+                "README / LICENSE / SECURITY / CONTRIBUTING を作成時に揃えますか?"
             ),
             current="missing_or_unknown" if not scan_available else "see_scan",
             proposed={"action": "seed_required_documents_from_templates"},

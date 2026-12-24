@@ -70,8 +70,6 @@ def make_repo(tmp_path: Path) -> Path:
     git(repo, "config", "user.email", "test-author@example.invalid")
     for name in MODULE.REQUIRED:
         body = f"# {name}\n"
-        if name == MODULE.REVIEW_RECORD:
-            body += f"{MODULE.REVIEW_RECORD_MARKER}\n"
         (repo / name).write_text(body, encoding="utf-8")
     workflows = repo / ".github" / "workflows"
     workflows.mkdir(parents=True)
@@ -582,36 +580,39 @@ def test_removed_json_flag_is_rejected(tmp_path: Path):
     assert "--json" in result.stderr
 
 
-def test_unrelated_preflight_file_does_not_satisfy_review_record(tmp_path: Path):
-    """deployment preflight 等の無関係な同名fileでpassしない (Codex review P2)."""
+def test_required_documents_pass_without_preflight_file(tmp_path: Path):
     repo = make_repo(tmp_path)
-    (repo / MODULE.REVIEW_RECORD).write_text(
-        "# Deployment preflight\n\n1. drain traffic\n2. run migrations\n",
-        encoding="utf-8",
-    )
+    assert not (repo / "PREFLIGHT.md").exists()
 
     documents = MODULE.scan(repo)["checks"]["required_documents"]
 
-    assert documents["status"] == "fail"
-    assert MODULE.REVIEW_RECORD in documents["invalid"]
-    assert MODULE.REVIEW_RECORD not in documents["missing"]
+    assert documents == {"status": "pass", "missing": []}
 
 
-def test_review_record_with_marker_passes(tmp_path: Path):
-    documents = MODULE.scan(make_repo(tmp_path))["checks"]["required_documents"]
-
-    assert documents["status"] == "pass"
-    assert documents["invalid"] == []
-
-
-def test_unreadable_review_record_fails_closed(tmp_path: Path):
+@pytest.mark.parametrize(
+    "content", [b"", b"# Deployment preflight\n", b"\xff\xfe\x00binary"]
+)
+def test_preflight_file_content_does_not_fail_required_documents(
+    tmp_path: Path, content: bytes
+):
     repo = make_repo(tmp_path)
-    (repo / MODULE.REVIEW_RECORD).write_bytes(b"\xff\xfe\x00binary")
+    (repo / "PREFLIGHT.md").write_bytes(content)
 
     documents = MODULE.scan(repo)["checks"]["required_documents"]
 
-    assert documents["status"] == "fail"
-    assert MODULE.REVIEW_RECORD in documents["invalid"]
+    assert documents == {"status": "pass", "missing": []}
+
+
+@pytest.mark.parametrize(
+    "name", ["README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md"]
+)
+def test_each_remaining_required_document_is_still_required(tmp_path: Path, name: str):
+    repo = make_repo(tmp_path)
+    (repo / name).unlink()
+
+    documents = MODULE.scan(repo)["checks"]["required_documents"]
+
+    assert documents == {"status": "fail", "missing": [name]}
 
 
 def test_clean_complete_repo_passes(tmp_path: Path):

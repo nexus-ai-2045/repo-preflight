@@ -147,7 +147,7 @@ scannerはREADMEを自動編集しない。agentが既存READMEへ必要な説�
 - release、告知、投稿、共有
 - remote/local branch、worktree削除
 
-public化直前は `owner/name`、正確な操作、使用account、README/LICENSE/SECURITY/secret scan/personal path scan/PREFLIGHT、Webから見えるfilesと全commit history、review済み/未reviewを提示して対象repo固有のyesを待つ。
+public化直前は `owner/name`、正確な操作、使用account、README/LICENSE/SECURITY/secret scan/personal path scan、Webから見えるfilesと全commit history、review済み/未reviewを提示して対象repo固有のyesを待つ。
 
 ## コンソール補助 (任意)
 
