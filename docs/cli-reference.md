@@ -173,7 +173,7 @@ liveのPRIVATE・実送信先・固定base/headを照合し、既存の型付き
 
 報告の`approved_private_commit_identity_fields`に扱った欄数、`approved_private_commit_identity_sha256`に期待名義のhash、`approved_private_commit_identity_scope`に適用範囲を記録します。名義の実値や設定値を公開文書へ加えません。この指定で既存の非公開policyを省略したり、push・PR・mergeの実行承認を発行したりはしません。
 
-共通CIと`preflight_ratchet.py`は、既定で`references/public-commit-identities.json`を使い、作者・コミッター・署名行を検査します。共著者行（`Co-authored-by`）は開発道具が自動で付けるものも含めて受け入れます。メールが名簿にある、道具の noreply（`users.noreply.github.com`、local 部に `noreply` / `no-reply`）、明示一覧 `TOOL_COAUTHOR_EMAILS`、予約ドメインのどれかのときだけ通し、個人メール・名簿にない会社メール・伏せ字・メールの形でないものは止めます。伏せ字や許可外の作者・コミッターの名義は`public_attribution`で失敗し、件数の基準値では免除しません。別の運用名義を使う導入先は、レビューした一覧を`--allowed-identities IDENTITIES.json`で明示してください。
+共通CIと`preflight_ratchet.py`は、既定で`references/public-commit-identities.json`を使い、作者・コミッター・署名行を検査します。共著者行（`Co-authored-by`）は開発道具が自動で付けるものも含めて受け入れます。メールが名簿にある、道具の noreply（`users.noreply.github.com`、local 部に `noreply` / `no-reply`）、明示一覧 `TOOL_COAUTHOR_EMAILS`、予約ドメインのどれかのときだけ通し、個人メール・名簿にない会社メール・伏せ字・メールの形でないものは止めます。伏せ字や許可外の作者・コミッターの名義は`public_attribution`で失敗します。共通CIの基準値ファイルは全件0だけを受け付け、指摘の免除には使えません。別の運用名義を使う導入先は、レビューした一覧を`--allowed-identities IDENTITIES.json`で明示してください。
 
 開発道具が自動で付ける痕跡（`Claude-Session` 行、作業・セッションURL、`Co-Authored-By` の共著者行、「Generated with …」の署名行）は止めません。止めるのは個人名・個人メール・OSアカウント名・端末名・ホームのパス・秘密情報と、コミット名義が公開名義でないことです。共著者行のメールが個人メール（gmail など）、照合リストの個人名義、名簿にない人のメールなら、個人名義として止めます。
 

@@ -1,12 +1,12 @@
 # 公開コマンドと共通 CI ゲート
 
-repo-preflightの失敗を後続操作の中止につなげる導入手順です。**公開は専用コマンドから**、**マージの制限はCIと必須チェックの設定で**、**既存の指摘の増加はラチェットで**確認します。設定や呼出経路を含めて導入先で検証する必要があり、cloneやworkflowの追加だけで全操作が止まるとは扱いません。
+repo-preflightの失敗を後続操作の中止につなげる導入手順です。**公開は専用コマンドから**、**マージの制限はCIと必須チェックの設定で**、**指摘が無いことはラチェットで**確認します。設定や呼出経路を含めて導入先で検証する必要があり、cloneやworkflowの追加だけで全操作が止まるとは扱いません。
 
 | 押さえる場面 | 仕組み | 入口 |
 |---|---|---|
 | private → public の切り替え | 公開コマンド | `scripts/publish_gate.py` |
 | CIの失敗と保護対象branchへのマージ制限 | 共通CIと必須チェックの設定 | `.github/workflows/preflight-gate.yml` |
-| 既存 repo の指摘 | ラチェット | `scripts/preflight_ratchet.py` |
+| 指摘が1件でもある変更 | ラチェット | `scripts/preflight_ratchet.py` |
 | AI エージェントの直接公開 | 公開ガードのフック | `scripts/publish_guard_hook.py` |
 
 > [!IMPORTANT]
@@ -38,7 +38,7 @@ python scripts/publish_gate.py --repo /path/to/clone --apply --confirm OWNER/NAM
 
 この照合が扱うのはGitHub上のbranch・tagとその履歴です。GitHubに保存されたPR本文、コメント、Actionsログ、branch・tagからたどれないPRの履歴は公開前に別途確認してください。
 
-**ラチェットの基準値は使いません。** 基準値で CI を通している既存の指摘（履歴に残った個人の path など）があると、公開コマンドは止まります。CI が緑でも公開できるとは限らない、という点に注意してください。
+**ラチェットの基準値は判定に使いません。** 公開コマンドは CI に無い確認も行うので、CI が緑でも公開できるとは限らない、という点に注意してください。
 
 全体検査には名義検査（`identity_gate`）も含まれるため、公開コマンドを実行する手元には非公開設定（`PREFLIGHT_PRIVATE_PATTERNS_FILE` または `PREFLIGHT_PRIVATE_PATTERNS`）と、`PUBLIC_IDENTITY_DENYLIST` が指す非公開の照合リストが必要です。値はリポジトリの外で管理してください。
 
@@ -83,7 +83,7 @@ jobs:
 - `base-guard` の配布と共通ゲートからの呼出しは廃止しました。導入済みrepositoryは独立ワークフローを削除し、共通ゲートの固定参照を廃止後の版へ更新します。必須チェック設定からも `base-guard` を除き、通常のpreflightと製品テストの必須チェックを保持します。
 - `@` に書く commit SHA は、repo-preflight の `main` に入っている commit（またはタグ）にしてください。PR ブランチの SHA は squash merge と枝の削除のあと clone から取れなくなり、検査スクリプトを取得する段階で止まります。
 - 基準値ファイルの場所を変えるときは `baseline:` を渡します（既定 `.repo-preflight/ratchet-baseline.json`）。
-- 比較元はPRの`base.sha`、merge queueの`base_sha`、通常pushの`before`へ固定します。originから同じSHAをremote refへ取得し、基準値の緩和検査と整合性検査を同じcommitへ束縛します。イベント後にbranchが進んでも比較元を置き換えず、`master`を`origin/main`の既定値へ誤って戻しません。
+- 比較元はPRの`base.sha`、merge queueの`base_sha`、通常pushの`before`へ固定します。originから同じSHAをremote refへ取得し、整合性検査をそのcommitへ束縛します。イベント後にbranchが進んでも比較元を置き換えず、`master`を`origin/main`の既定値へ誤って戻しません。
 - checkoutの`persist-credentials: false`は維持します。非公開の利用側でも比較元を取得できるよう、組込み`github.token`（`contents: read`）の認証headerをそのfetch一命令の環境だけへ渡します。credential helperとtraceを抑え、tokenをGit設定ファイルへ保存せず、raw tokenや認証設定を後続の検査processへ渡しません。追加Secretsや権限拡張は不要です。
 - 比較元の欠落・不正・非祖先、checkoutとイベントHEADの不一致、force push、削除通知は検査本体へ進めず停止します。初回pushのゼロ比較元だけは、既存の`initial_tree`契約（非shallowかつ全参照で単一root commit）を確認して全体検査します。空commitや架空の比較元は作りません。PR・merge queue・push以外からの呼出しは未対応として停止します。
 
@@ -98,7 +98,7 @@ jobs:
 - 同じcommitを指す枝やタグはまとめ、異なるcommitは最大4件ずつ別々に検査します。途中で失敗しても残りを調べ、1件でも失敗すれば監査全体を失敗とします。
 - ref（枝・タグ・`refs/pull/*/head`）ごとに、その ref の履歴とデフォルト枝の commit だけを入れた別の作業場を作り、`identity_gate.py --public`・`preflight_ratchet.py`・固定版 gitleaks を呼びます。新しい検査はありません。
 - 道具・許可名義・名義検査の例外一覧は、デフォルト枝の版だけを読みます。枝側で例外一覧を広げても通りません。枝で足した試験データが枝側の例外一覧に頼っているときは、その例外が人のレビューを経てデフォルト枝に入るまで赤のままです。
-- `identity_gate.py` はデフォルト枝に無い commit を見ます。デフォルト枝の commit は、その push の CI が当時の版で見ています。ラチェットと gitleaks はその ref の全履歴を見ます。基準値はデフォルト枝の版より緩められません。
+- `identity_gate.py` はデフォルト枝に無い commit を見ます。デフォルト枝の commit は、その push の CI が当時の版で見ています。ラチェットと gitleaks はその ref の全履歴を見ます。その ref の基準値に 0 でない件数があれば赤です。
 - 注釈付きタグは、commit に直す前にタグの作者（tagger）と注釈文を見ます（入れ子のタグもたどります）。中身は pre-push と同じ `identity_gate.check_pushed_tags` で、許可名義はデフォルト枝の版です。commit がきれいでも、タグの作者や注釈文が名簿に無ければ赤です。
 - 権限は `contents: read` だけで、Issue やコメントは作りません。ログに出すのは件数と種類（例：`赤: 検査 2/5（ref 1 件）: gitleaks: gitleaks github-pat 1 件`）だけです。ref 名・ファイル名・作者名（commit の作者・タグの作者）・注釈文・値は個人名が入りうるので出さず、commit やタグのハッシュも出しません。git を含む各検査の stdout・stderr は作業場のファイルにだけ書きます。`actions/checkout` は取った枝の名前と完全な SHA（全履歴なら取った ref 名も）をログに出すので使わず、全部の枝・タグ・PR の head と検査の版（この実行のデフォルト枝の commit）を `git fetch -q` と静かな checkout で取ります。デフォルト枝の名前と SHA もログの本文には出しません（実行の画面に GitHub 自身が出すこの実行の commit は別です）。ref ごとの checkout は、`.gitattributes` の filter（LFS を含む）を切り、シンボリックリンクを普通のファイルとして置く専用の作業場で行います。git が何か出力した・失敗した ref（長すぎるファイル名、working-tree-encoding に変換できない中身、git が拒むパスなど）は `checkout できない ref` として赤にし、残りの ref の検査は続けます。LFS のポインタは中身を検査できないので、その ref の履歴全体（`git rev-list --objects`）からポインタの大きさ以下の blob を読み、ポインタの形をしたものが1件でもあれば件数を赤として出します（足してから消したポインタも数えます。git-lfs は先頭の空白・タブ・改行を落として展開するので、検査も同じ空白を落としてから形を見ます）。取得して検査するのは枝（`refs/heads/*`）・タグ（`refs/tags/*`）・PR の head（`refs/pull/*/head`）だけです。`refs/notes/*` やそれ以外の名前空間（任意の名前で push された `refs/*`、PR の merge ref など）は取得しないので、この検査の対象外です。どの ref が赤かは、手元で同じ検査を回して確かめます。手動実行はデフォルト枝の版でだけ動きます。
 
@@ -108,32 +108,31 @@ repository の Settings → Rules（または Branches）で default branch の�
 
 ## 3. ラチェット
 
-CI ゲートは `preflight_ratchet.py` で判定します。検査ごとの指摘件数を基準値ファイルと比べ、**減るのはよいが増えたら失敗**にします。
+CI ゲートは `preflight_ratchet.py` で判定します。どの検査でも、**指摘が1件でもあれば失敗**にします。
 
 | `status` | 意味 | 終了コード |
 |---|---|---|
-| `pass` | 基準値から増えていない | `0` |
-| `blocked` | 増えた検査がある、または PR で基準値を緩めた | `1` |
-| `stale_baseline` | 減ったのに基準値を締めていない | `1` |
-| `tool_error` | 検査できなかった。基準値で見逃さない | `2` |
+| `pass` | 指摘が無く、基準値も全件 0（ファイルが無い場合を含む） | `0` |
+| `blocked` | 指摘がある、または基準値ファイルに 0 でない件数がある | `1` |
+| `tool_error` | 検査できなかった | `2` |
 
-基準値ファイルが無い repository は、全検査 0 件が基準です。指摘がある既存 repository へ導入するときは、手元で基準値を作り、人がレビューしてから commit します。
+基準値ファイルは全件 0 だけを受け付けます。**既存の指摘を免除する用途には使えません。** 指摘がある既存 repository へ導入するときは、先に指摘を直します。理由は [ADR-0029](adr/0029-all-zero-baseline-only.md) にあります。
 
 ```bash
+# 全件 0 の基準値ファイルを書く
 python /path/to/repo-preflight/scripts/preflight_ratchet.py --repo . --update-baseline
 ```
 
-- `--update-baseline` は基準値を作るか**下げる**だけです。増えた検査があると書きません。
-- 指摘を減らした PR では、同じ PR で `--update-baseline` を実行して締めます。締め忘れは `stale_baseline` で落ちます。
-- PR では比較元の基準値より緩めていないかも確かめます（`--baseline-base-ref`）。基準値を上げる変更は CI で落ちます。比較元に基準値が無い初回導入だけは、レビューで値を決めます。
-- 件数だけを比べます。同じ検査の中で指摘が入れ替わっても件数が同じなら気づけません。
+- CI の判定は、基準値ファイルが無くても同じです。ただし pre-push のフックと公開コマンドは、commit に基準値ファイルが無いと止まります。pre-push は 0 でない件数でも止まります。
+- `--update-baseline` は全件 0 のファイルを書くだけです。指摘が残っていれば、書いたうえで `blocked` を返します。
+- `--baseline-base-ref` は既存の workflow のために受け取るだけで、判定は変わりません。
 - 基準値ファイルを書いた直後は作業ツリーが汚れるため、commit してから再実行してください。
 
 数える検査は `clean_worktree`、`required_documents`、`secret_scan`、`personal_path_scan`、`commit_identity`、`dependency_configuration`、`ci_configuration`、`origin`、`repository_consistency` です。件数欄が無い検査は `fail` か `unknown` を1件と数えます。
 
-公開名義の検査`public_attribution`は、この件数比較とは独立した必須検査です。共通CIと`preflight_ratchet.py`は既定で`references/public-commit-identities.json`を使い、全履歴の作者・コミッター・署名行を検査します（共著者行は名簿にある・道具の noreply のメールだけ受け入れ、個人メールや名簿にない人のメールは止めます）。`REDACTED`等の伏せ字や許可外の名義は、基準値を増やしても免除できず`blocked`（終了コード1）になります。結果が欠ける・検査不能なら終了コード2で止まります。名義やメールの生値は結果に出しません。既定の一覧はこのprojectの公開名義です。別の名義で使う導入先は、レビューした一覧を`--allowed-identities`で指定してください。
+公開名義の検査`public_attribution`は、この件数の判定とは独立した必須検査です。共通CIと`preflight_ratchet.py`は既定で`references/public-commit-identities.json`を使い、全履歴の作者・コミッター・署名行を検査します（共著者行は名簿にある・道具の noreply のメールだけ受け入れ、個人メールや名簿にない人のメールは止めます）。`REDACTED`等の伏せ字や許可外の名義は`blocked`（終了コード1）になります。結果が欠ける・検査不能なら終了コード2で止まります。名義やメールの生値は結果に出しません。既定の一覧はこのprojectの公開名義です。別の名義で使う導入先は、レビューした一覧を`--allowed-identities`で指定してください。
 
-非公開設定を使う`identity_gate`はCIの件数比較には含めません。これは公開名義の検査で個人情報照合全体を代替できるという意味ではありません。手元の公開・共有前検査では、非公開設定を使う両gateを通す必要があります。
+非公開設定を使う`identity_gate`はCIの件数の判定には含めません。これは公開名義の検査で個人情報照合全体を代替できるという意味ではありません。手元の公開・共有前検査では、非公開設定を使う両gateを通す必要があります。
 
 ## 4. AI エージェントの直接公開を止めるフック
 
@@ -141,6 +140,7 @@ python /path/to/repo-preflight/scripts/preflight_ratchet.py --repo . --update-ba
 
 - `gh repo edit` での公開への切り替え、`gh repo create` での公開 repository の作成
 - `gh api` や `curl` から GitHub API へ非公開の解除を送る操作
+- 上の操作で、値が変数・ファイル・標準入力から来るため、非公開のままかを文字で読めないもの（例: `gh repo edit --visibility "$V"`、`gh api -X PATCH repos/OWNER/NAME --input body.json`）。説明文だけを変える場合も、本文がファイルなら止まるので `-f description=...` のように直接書いてください
 - GitHub MCP の `create_repository` で、非公開を明示していない作成（既定は公開）
 
 公開コマンドは内部で `gh` を呼ぶため、このフックからは見えずにそのまま通ります。標準ライブラリだけで書いてあり、入出力は UTF-8 で扱うので、macOS・Linux・Windows で同じように動きます（CI で3つの OS のテストを通しています）。
@@ -173,6 +173,6 @@ python3 scripts/publish_guard_hook.py --install   # Windows は py -3 scripts/pu
 
 Windows では `command` を `py -3 C:\path\to\repo-preflight\scripts\publish_guard_hook.py` にします（JSON の中では `\` を `\\` と重ねて書きます）。設定後は、Claude Code に公開 repository の作成を頼むと止まることを確かめてください。
 
-止められないもの: 人が GitHub の画面や自分の端末で直接行う公開、Claude Code 以外のエージェント（同じ形のフックを持つものは同じスクリプトを使えます）。フックの入力を読めないときは止めずに通します。
+止められないもの: 人が GitHub の画面や自分の端末で直接行う公開、中で `gh` を呼ぶスクリプト、変数で組み立てた命令名・オプション・URL、別ファイルや変数で渡す GraphQL、PowerShell の `Invoke-RestMethod` に変数で渡す本文、Claude Code 以外のエージェント（同じ形のフックを持つものは同じスクリプトを使えます）。フックの入力を読めないときは止めずに通します。
 
-設計判断は [ADR-0009](adr/0009-publish-gate-and-ratchet.md) にあります。
+設計判断は [ADR-0009](adr/0009-publish-gate-and-ratchet.md) と [ADR-0029](adr/0029-all-zero-baseline-only.md) にあります。

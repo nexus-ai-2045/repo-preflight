@@ -4,8 +4,7 @@
 repo-preflight の写しで本物の git push を走らせ、pre-push が通り、偽物が呼ばれないことを見る。
 基準値ファイルが無ければ止める点（12-3 の穴2）は残す。値はすべて仮のもの。GitHub には何も送らない。
 
-品質判定 M7 のカナリア：送る commit の基準値を、送り先の基準値（比較元）と比べる。
-手で件数を上げた基準値は止まり、締めた・同じ基準値は通る。
+品質判定 M7 のカナリア：送る commit の基準値は全件 0 だけ通す。
 """
 
 import json
@@ -144,45 +143,31 @@ def test_全履歴ラチェットはCIの再利用ワークフローで全イベ
         assert event in text
 
 
-def _push_base_baseline(work, **counts):
-    _write_baseline(work, **counts)
+def test_0でない基準値は送り先と同じでも止め_0に直せば通す(setup):
+    work, marker = setup
+    _write_baseline(work, secret_scan=2)
     _add_commit(work, "base-baseline.txt")
     assert _git(work, "push", "-q", "--no-verify", "origin", "main").returncode == 0
-
-
-def test_手で件数を上げた基準値は止める(setup):
-    work, marker = setup
-    _push_base_baseline(work)
-    _write_baseline(work, secret_scan=3)
-    _add_commit(work, "c.txt")
+    _add_commit(work, "same.txt")
     result = _git(work, "push", "-q", "origin", "main")
     assert result.returncode != 0
-    assert "緩めて" in result.stderr and "secret_scan: 0 → 3" in result.stderr
-    assert not marker.exists()
-
-
-def test_締めた基準値と同じ基準値は通す(setup):
-    work, marker = setup
-    _push_base_baseline(work, secret_scan=2)
-    _add_commit(work, "same.txt")
-    assert _git(work, "push", "-q", "origin", "main").returncode == 0
-    _write_baseline(work, secret_scan=1)
-    _add_commit(work, "tight.txt")
+    assert "secret_scan: 2" in result.stderr
+    assert "指摘を直し" in result.stderr and "0 にして" in result.stderr
+    _write_baseline(work)
+    _add_commit(work, "zero.txt")
     result = _git(work, "push", "-q", "origin", "main")
     assert result.returncode == 0, result.stderr
     assert not marker.exists()
 
 
-def test_新しい枝は送り先のmainと比べる(setup):
+def test_手で件数を上げた基準値は新しい枝でも止める(setup):
     work, marker = setup
-    _push_base_baseline(work, secret_scan=1)
-    _git(work, "fetch", "-q", "origin")
-    _git(work, "switch", "-q", "-c", "topic")
-    _write_baseline(work, secret_scan=2)
-    _add_commit(work, "t.txt")
-    result = _git(work, "push", "-q", "origin", "topic")
+    _write_baseline(work, secret_scan=3)
+    _add_commit(work, "c.txt")
+    result = _git(work, "push", "-q", "origin", "main:topic")
     assert result.returncode != 0
-    assert "secret_scan: 1 → 2" in result.stderr
+    assert "secret_scan: 3" in result.stderr
+    assert not marker.exists()
 
 
 def test_作業ツリーにだけある基準値では通さない(setup):

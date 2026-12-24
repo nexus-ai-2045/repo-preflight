@@ -67,7 +67,7 @@ python scripts/readiness_scan.py --repo /path/to/your-repo
 | GitHubでマージ前に検査する | [共通CIを導入](docs/publish-and-ci-gate.md#2-共通-ci-ゲート)し、対象のワークフローと必須チェックを設定します。 |
 | コード変更と文書のずれも調べる | 対象に [`.repo-preflight-consistency.json`](docs/repository-consistency-gate.md) を置きます。 |
 
-このリポジトリも自身の公開前検査に Repo Preflight を使っています。`.repo-preflight/` にあるのは、[CIの基準値と過去のテストデータの照合記録](docs/architecture.md#このリポジトリの設定)です。
+このリポジトリも自身の公開前検査に Repo Preflight を使っています。`.repo-preflight/` にあるのは、[全件0のCI基準値と過去のテストデータの照合記録](docs/architecture.md#このリポジトリの設定)です。
 
 ### AIエージェントから使う
 
@@ -84,7 +84,7 @@ python scripts/readiness_scan.py --repo /path/to/your-repo \
 
 - **履歴と作業中のファイル**から、既知の秘密情報や個人パスの候補を探します。
 - **名義**を照合します。共著者行では登録済みのメールや許可されたツールの noreply を受け入れ、個人メールや未登録のメールで止めます。
-- **必須の文書**（`README.md`、`LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`PREFLIGHT.md`）の有無を確認します。
+- **必須の文書**（`README.md`、`LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`）の有無を確認します。
 
 ## 制約
 

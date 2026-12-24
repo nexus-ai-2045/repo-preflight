@@ -19,8 +19,8 @@ input=$(cat)
 printf '%s\n' "$input" | $PY "$RP/scripts/identity_gate.py" --public --pre-push --remote "$remote" || exit 1
 # (2) 秘密情報：送る範囲の gitleaks は (1) の中で、固定した版（references/gitleaks-pins.json のハッシュ）だけを使って見る
 # (3) 全履歴ラチェットは手元では回さない（数分かかるため）。必須チェック preflight（CI）が
-#     PR・merge_group・push のすべてで同じ判定を回す。手元では、送る commit の基準値ファイルを
-#     送り先の基準値（比較元）と比べ、無いか緩めていれば止める（検査は回さないので速い）。
+#     PR・merge_group・push のすべてで同じ判定を回す。手元では、送る commit の基準値ファイルが
+#     無いか、0 でない件数があれば止める（検査は回さないので速い）。
 #     新リポは全件 0 の基準値を最初から入れる。警告だけで通す設定は置かない。
 printf '%s\n' "$input" | $PY "$RP/scripts/push_baseline_guard.py" --repo . --remote "$remote" || exit 1
 # (4) repo 固有のフックへ続ける

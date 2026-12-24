@@ -27,7 +27,7 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 
 | [0008](0008-public-synthetic-path-fixtures.md) | Proposed | 公開の予約済み合成pathだけを期限・完全hash束縛付きの明示policyで扱う |
 
-| [0009](0009-publish-gate-and-ratchet.md) | Proposed | 公開を全検査passと人の確認付きの専用コマンドへ寄せ、CIはラチェットで止める |
+| [0009](0009-publish-gate-and-ratchet.md) | Proposed | 公開を全検査passと人の確認付きの専用コマンドへ寄せ、CIはラチェットで止める（基準値の扱いは0029で置き換え） |
 
 | [0010](0010-strict-jpeg-private-scan.md) | Accepted | JPEGをstrict復号し、文字metadataの検査と検査不能時の停止を維持する |
 | [0011](0011-existing-jpeg-unverified-does-not-block-submission.md) | Accepted | 送信に含まれない既存JPEGの構造不正は、そのfileだけ未展開として送信全体を止めない |
@@ -53,3 +53,6 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 - [ADR-0024: dependabot の PR を、日本語の題名と Python 3.9 の約束に合わせる](0024-dependabot-pr-japanese-and-python39.md) — Proposed。範囲の下限は上げない。題名を prefix で日本語にし本文の見出しだけ免除する部分は ADR-0025 で置き換えた。
 
 - [ADR-0025: dependabot だけが作った依存更新の PR は、題名と本文の日本語検査を外す](0025-dependabot-only-pr-skips-japanese-metadata.md) — Proposed。作者・起こした者・全コミットの名義が dependabot のときだけ。ほかの検査は外さない。ADR-0024 の PR 文面の部分を置き換える。
+
+- [ADR-0028: PREFLIGHT.md を必須の文書から外す](0028-drop-preflight-document.md) — Accepted。必須は4文書。公開範囲は REPO_GOAL.md に置く。
+- [ADR-0029: 基準値は全件 0 だけを受け付ける](0029-all-zero-baseline-only.md) — Accepted。指摘が1件でもあれば止め、0 でない基準値も止める。ADR-0009 の基準値の部分を置き換える。

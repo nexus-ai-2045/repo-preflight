@@ -2,6 +2,7 @@
 
 - status: Proposed
 - date: 2026-10-17
+- 一部置き換え: 基準値の扱いは [ADR-0029](0029-all-zero-baseline-only.md) が正本。
 
 ## 背景
 
@@ -10,16 +11,15 @@ repo-preflight は検査するだけで、公開範囲の切り替えは人が�
 ## 判断
 
 - `scripts/publish_gate.py` を公開の唯一の入口とする。全体検査が `pass`、手元と origin の全 ref が一致、`--apply` と対象名の打ち直し（`--confirm`）がそろったときだけ `gh repo edit --visibility public` を実行する。既定は dry-run。
-- 公開の判定はラチェットの基準値を使わない。基準値は CI を止めないための猶予で、公開してよい根拠にはならない。
+- 公開の判定はラチェットの基準値を使わない。
 - `.github/workflows/preflight-gate.yml` を reusable workflow とし、各 repository は `uses:` 1行で呼ぶ。必須チェックにできる job 名を固定する。
-- CI の判定は `scripts/preflight_ratchet.py` で、検査ごとの件数を基準値と比べる。増加、PR での基準値の緩和、締め忘れを失敗にし、`tool_error` は基準値で見逃さない。
+- CI の判定は `scripts/preflight_ratchet.py` で行う。指摘が1件でもあるか、基準値に 0 でない件数があれば失敗にする（ADR-0029）。`tool_error` は別の終了コードで止める。
 
 ## 退けた選択肢
 
 - **CI ゲートだけ**: 公開操作が素通りになる。
 - **CI からの自動公開**: 公開の承認が人から外れる。
-- **基準値の自動 commit**: CI に書き込み権限が要る。締めるのは PR の作者が `--update-baseline` で行う。
-- **指摘の中身で比べるラチェット**: secret の検出値を保存しない方針と両立しない。件数で比べ、入れ替わりを見逃し得ることを文書に書く。
+- **指摘の中身で比べるラチェット**: secret の検出値を保存しない方針と両立しない。件数で比べると入れ替わりを見逃すため、ADR-0029 で 0 件だけを通す形にした。
 
 ## 境界
 

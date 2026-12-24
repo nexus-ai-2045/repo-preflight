@@ -6,7 +6,7 @@ name: all-refs-scan
 # refs/notes やそれ以外の名前空間（任意の refs/*、refs/pull/*/merge など）は取得せず、検査の対象外。
 # 新しい検査は作らず、preflight-gate と同じ入口を ref ごとに呼ぶ。
 # - 名義・本文・足した行の形：scripts/ci_all_refs_identity.py（デフォルト枝に無い commit）
-# - 秘密・個人パス・名義の件数：scripts/preflight_ratchet.py（基準値はデフォルト枝の版より緩められない）
+# - 秘密・個人パス・名義の件数：scripts/preflight_ratchet.py（基準値は全件 0 だけ）
 # - 鍵：固定した gitleaks（全履歴）
 # - 注釈付きタグ：タグの作者（tagger）と注釈文（入れ子のタグも）を identity_gate.check_pushed_tags で見る
 # 許可名義の一覧と名義検査の例外一覧は、デフォルト枝の版（tool 側）だけを読む。枝側で広げても通らない。

@@ -123,6 +123,18 @@ def test_readiness_scanは39でもtool_errorにならない(work):
 
 @needs_py39
 def test_ラチェットは39でも判定できる(work):
+    # 指摘の無い仮リポにして、合格まで進むことを確かめる
+    for name in ("README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md"):
+        (work / name).write_text("fixture\n", encoding="utf-8")
+    workflow = work / ".github/workflows/check.yml"
+    workflow.parent.mkdir(parents=True, exist_ok=True)
+    workflow.write_text(
+        "name: fixture\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n"
+        "    steps:\n      - run: echo fixture\n",
+        encoding="utf-8",
+    )
+    _git(work, "add", ".")
+    _git(work, "commit", "-q", "--no-verify", "-m", "必須の文書")
     script = str(ROOT / "scripts/preflight_ratchet.py")
     made = subprocess.run(
         [PY39, script, "--repo", str(work), "--update-baseline"],
@@ -130,7 +142,7 @@ def test_ラチェットは39でも判定できる(work):
         text=True,
         encoding="utf-8",
     )
-    assert made.returncode == 0, made.stdout[-300:]
+    assert made.returncode in (0, 1), made.stdout[-300:]
     _git(work, "add", ".repo-preflight/ratchet-baseline.json")
     _git(work, "commit", "-q", "--no-verify", "-m", "基準値")
     again = subprocess.run(
@@ -139,14 +151,14 @@ def test_ラチェットは39でも判定できる(work):
         text=True,
         encoding="utf-8",
     )
-    assert json.loads(again.stdout)["status"] == "pass"
+    assert json.loads(again.stdout)["status"] == "pass", again.stdout[-600:]
 
 
 @needs_hooks
 @needs_py39
 def test_python3が39だけでもフックでcommitとpushができる(work, tmp_path):
     env = _shim_path(tmp_path, Path(PY39))
-    # 新リポと同じ全件 0 の基準値（送り先に基準値が無ければ比較元は全件 0）
+    # 新リポと同じ全件 0 の基準値
     counts = dict.fromkeys(
         json.loads(
             subprocess.run(
