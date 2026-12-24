@@ -15,10 +15,35 @@
   "rules": [
     {
       "changes": [
+        "docs/git-hooks.md",
+        "scripts/manage_git_hooks.py",
+        "scripts/run_git_hook.py"
+      ],
+      "tests": [
+        "tests/test_characterization_entry_contracts.py",
+        "tests/test_ci_runner_scope.py",
+        "tests/test_manage_git_hooks.py",
+        "tests/test_public_narrative_contract.py",
+        "tests/test_runtime_deployment.py",
+        "tests/test_verify_user_paths.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
+        ".claude/skills/**",
+        "tests/test_verify_user_paths.py"
+      ],
+      "tests": [
+        "tests/test_verify_user_paths.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
         "CODE_OF_CONDUCT.md",
         "CONTRIBUTING.md",
         "OPERATIONS.md",
-        "PREFLIGHT.md",
         "README.md",
         "REPO_GOAL.md",
         "SECURITY.md"

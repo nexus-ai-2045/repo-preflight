@@ -248,7 +248,7 @@ scan_commit() {
   fi
   # デフォルト枝との分かれ目。整合性の比較元（preflight-gate の preflight-event-base と同じ形）と、
   # identity_gate の範囲（デフォルト枝に無い commit）に使う。分かれ目は HEAD の祖先なので、全履歴の範囲は広がらない。
-  ratchet_args=(--repo "$scan" --allowed-identities "$policy" --baseline-base-ref "$DEFAULT_SHA")
+  ratchet_args=(--repo "$scan" --allowed-identities "$policy")
   if mb="$(git -C "$scan" merge-base "$DEFAULT_SHA" HEAD 2>/dev/null)"; then
     quiet git -C "$scan" update-ref refs/remotes/origin/all-refs-scan-base "$mb" || true
     ratchet_args+=(--consistency-base-ref refs/remotes/origin/all-refs-scan-base)
@@ -265,7 +265,7 @@ scan_commit() {
     python "$root/summarize.py" issues "$work/identity.out" "${where}: identity_gate"
     failed=1
   fi
-  # 秘密・個人パス・名義の件数（全履歴）。基準値はその ref の版を使い、デフォルト枝の版より緩めていれば赤。
+  # 秘密・個人パス・名義の件数（全履歴）。指摘が1件でもあるか、その ref の基準値に 0 でない件数があれば赤。
   if [ "$checked_out" -eq 1 ] && ! python "$tool/scripts/preflight_ratchet.py" "${ratchet_args[@]}" > "$work/ratchet.out" 2>&1; then
     python "$root/summarize.py" ratchet "$work/ratchet.out" "${where}: preflight_ratchet"
     failed=1

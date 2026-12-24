@@ -7,11 +7,16 @@ GitHub には公開への切り替えそのものを条件付きで止める設�
 止める操作:
 - Bash で `gh repo edit ... --visibility public`、`gh repo create ... --public`
 - Bash で `gh api` / `curl` から GitHub API の `private=false` や `visibility=public` を送る
+- 公開設定を変える `gh repo edit` / `gh repo create` / `gh api` / `curl` で、値が変数・ファイル・
+  標準入力から来るため、非公開のままかを文字で読めないもの
 - GitHub MCP の create_repository で `private` が true でないもの（既定は公開になる）
 
 `publish_gate.py` は内部で gh を呼ぶため、このフックからは見えず、そのまま通る。
 入力を読めないときは止めない（フックの故障でエージェントの作業全体を止めない）。
-人が GitHub の画面や自分の端末で行う公開は止められない。
+人が GitHub の画面や自分の端末で行う公開は止められない。ほかにも、中で gh を呼ぶスクリプト、
+変数で組み立てた命令名・オプション・URL、別ファイルや変数で渡す GraphQL、PowerShell の
+Invoke-RestMethod に変数で渡す本文などはすり抜ける。うっかりを止める
+仕組みで、悪意への防壁ではない。
 
 `--install` を付けて実行すると、Claude Code のユーザー設定（`~/.claude/settings.json`）へ
 このフックを足す。macOS・Linux・Windows で同じコマンドが使える。
@@ -38,7 +43,7 @@ _SEP = r"(?:\s+|\s*=\s*)"
 BASH_PATTERNS = (
     re.compile(r"\bgh\s+repo\s+edit\b.*--visibility" + _SEP + r"['\"]?public\b", re.S),
     re.compile(
-        r"\bgh\s+repo\s+create\b.*(?:--public\b|--visibility"
+        r"\bgh\s+repo\s+(?:create|new)\b.*(?:--public\b|--visibility"
         + _SEP
         + r"['\"]?public\b)",
         re.S,
@@ -50,18 +55,75 @@ API_PUBLIC_FIELDS = (
     re.compile(r"\bvisibility['\"]?\s*[:=]\s*['\"]?public\b"),
 )
 
+# 上の判定に足す規則。命令として実行される位置の gh / curl を、区切り（; | & 改行）まで見る。
+COMMAND = re.compile(
+    r"(?:^|[\n;&|(`]|(?:\b(?:if|elif|while|until|then|do|else|command|exec|time)|[!{])\s"
+    r"|-l?c\s+['\"]|\b(?:sudo|env|timeout|xargs)\s[^\n;|&]{0,80}?\s)[ \t]*"
+    r"(?:\w+=(?:\"?\$\([^)]*\)\"?|\S*)\s+)*(?:[^\s;|&]{0,200}/)?"
+    r"((?:gh(?:\.exe)?\s+(?:repo\s+(?:edit|create|new)|api)|curl)\b"
+    r"(?:\\.|\"(?:\\.|[^\"\\])*\"|'[^']*'|[^\n;|&])*)",
+    re.I | re.S,
+)
+# 本文ではない引数。ここに変数があっても公開設定は変わらない。
+NOT_BODY = re.compile(
+    r"(?:\s(?:-H|--header|-q|--jq|-o|--output)|>)[\s=]*"
+    r"(?:\"(?:\\.|[^\"\\])*\"|'[^']*'|\S+)"
+)
+SAFE_VALUE = r"[\s'\"]*(?:private|internal|true)\b(?!\$)"
+UNSAFE_VISIBILITY = re.compile(rf"--visibility(?:\s|=)(?!{SAFE_VALUE})", re.I)
+SAFE_CREATE = re.compile(r"\s--(?:private|internal)(?=[\s'\")]|$)", re.I)
+SAFE_FIELD = re.compile(rf"\b(?:private|visibility)['\"]?\s*[:=]{SAFE_VALUE}", re.I)
+UNSAFE_FIELD = re.compile(
+    rf"\b(?:private|visibility)['\"]?\s*[:=](?!{SAFE_VALUE})", re.I
+)
+UNREADABLE = re.compile(
+    r"--input\b|=@|\s['\"]?\$|(?:-d|--json|--data[\w-]*)[\s=]*['\"]?[@$]"
+)
+METHOD = re.compile(r"(?:-X|--method|--request)[\s=]*['\"]?(\$|\w+)")
+GH_BODY = re.compile(r"\s(?:-[fF]|--(?:raw-)?field|--input)\b")
+CURL_BODY = re.compile(r"\s(?:-[dF]|--data[\w-]*|--json)\b")
+CREATE_PATH = re.compile(r"\b(?:user|orgs/[^/\s]+)/repos\b(?!/)|/generate(?![\w-])")
+REPO_PATH = re.compile(r"\brepos/['\"]?(?:[^/\s'\"]+/)?[^/\s'\"?]+['\"]?(?=[\s)]|$)")
+
 
 # Windows では PowerShell のツールで gh を呼ぶこともあるため、シェル系はまとめて見る。
 SHELL_TOOLS = ("Bash", "PowerShell")
 
 
 def bash_command_publishes(command: str) -> bool:
+    # 二重引用符の中の \" も、ふつうの引用符として読む。
+    return any(_publishes(c) for c in {command, command.replace('\\"', '"')})
+
+
+def _publishes(command: str) -> bool:
     text = command.lower()
     if any(p.search(text) for p in BASH_PATTERNS):
         return True
-    return bool(API_CALL.search(text)) and any(
-        p.search(text) for p in API_PUBLIC_FIELDS
-    )
+    if API_CALL.search(text) and any(p.search(text) for p in API_PUBLIC_FIELDS):
+        return True
+    # 行末の \（PowerShell では空白の後の `）で続く行をつなぐ。
+    joined = re.sub(r"(?:\\|(?<=\s)`)\r?\n", " ", command)
+    return any(_unreadable_publish(m[1]) for m in COMMAND.finditer(joined))
+
+
+def _unreadable_publish(call: str) -> bool:
+    """公開設定を変えうる1つの命令で、非公開のままと文字で読めないか。"""
+    if re.match(r"\S+\s+repo\s+edit", call, re.I):
+        return bool(UNSAFE_VISIBILITY.search(call))
+    if re.match(r"\S+\s+repo", call, re.I):
+        # 公開・非公開の指定が無い作成は gh 自身が断る。変数で渡されうる時だけ見る。
+        return "$" in call and not SAFE_CREATE.search(call)
+    curl = call[:4].lower() == "curl"
+    if curl and "api.github.com" not in call.lower():
+        return False
+    call = NOT_BODY.sub(" ", call)
+    found = METHOD.search(call)
+    body = (CURL_BODY if curl else GH_BODY).search(call)
+    method = found[1].upper() if found else "POST" if body else "GET"
+    unsafe = bool(UNREADABLE.search(call) or UNSAFE_FIELD.search(call))
+    if CREATE_PATH.search(call) and method in ("POST", "$"):
+        return unsafe or not SAFE_FIELD.search(call)
+    return method in ("PATCH", "$") and bool(REPO_PATH.search(call)) and unsafe
 
 
 def mcp_call_publishes(tool_name: str, tool_input: dict[str, Any]) -> bool:

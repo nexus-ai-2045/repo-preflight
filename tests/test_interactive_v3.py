@@ -23,8 +23,6 @@ def make_repo(tmp_path: Path) -> Path:
     git(repo, "config", "user.email", "test-author@example.invalid")
     for name in MODULE.REQUIRED:
         body = f"# {name}\n"
-        if name == MODULE.REVIEW_RECORD:
-            body += f"{MODULE.REVIEW_RECORD_MARKER}\n"
         (repo / name).write_text(body, encoding="utf-8")
     workflows = repo / ".github" / "workflows"
     workflows.mkdir(parents=True)

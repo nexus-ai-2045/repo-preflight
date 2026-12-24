@@ -27,19 +27,19 @@ Repo Preflight は、指定された Git リポジトリを読み、検査した
 
 | ファイル | 用途 |
 |---|---|
-| [`.repo-preflight/ratchet-baseline.json`](../.repo-preflight/ratchet-baseline.json) | 共通CIで許容する既存の指摘件数。現在は全項目が0件です。公開コマンドは指定の基準値ファイルがあることも確認します。 |
+| [`.repo-preflight/ratchet-baseline.json`](../.repo-preflight/ratchet-baseline.json) | 全項目が0件の基準値ファイル。0でない件数は共通CIとpre-pushで止まります。公開コマンドは指定の基準値ファイルがあることも確認します。[理由](adr/0029-all-zero-baseline-only.md) |
 | [`.repo-preflight/identity-fixture-exceptions.txt`](../.repo-preflight/identity-fixture-exceptions.txt) | Gitフックと履歴検査で使う、既知のテストデータのパスと内容の照合値。同じ名前でも内容が変われば再検査します。 |
 | [`.repo-preflight/reviewed-synthetic-fixtures.json`](../.repo-preflight/reviewed-synthetic-fixtures.json) | 公開済みの合成データを再審査した記録。明示指定された場合に限り、検査器に同梱された版と照合します。[適用条件](adr/0021-public-fixture-policy-trust.md) |
 | [`.repo-preflight-consistency.json`](../.repo-preflight-consistency.json) | README のコマンド、リンク、実装と一緒に更新する文書やテストを指定します。 |
 | [`.test-selection.json`](../.test-selection.json) | 変更ファイルに対応するテストを指定します。対応を確定できない変更はCIで停止します。 |
 
-必須チェックの `ratchet` は、Git が追跡しているファイルと無視対象が重なると停止します。手元では `python scripts/check_tracked_ignored.py` で同じ検査を実行し、`git ls-files --cached --ignored --exclude-standard` で該当ファイルを確認できます。共通CIで過去の検出件数と比較する処理は [`preflight_ratchet.py`](../scripts/preflight_ratchet.py) が担当します。
+必須チェックの `ratchet` は、Git が追跡しているファイルと無視対象が重なると停止します。手元では `python scripts/check_tracked_ignored.py` で同じ検査を実行し、`git ls-files --cached --ignored --exclude-standard` で該当ファイルを確認できます。共通CIで検出件数が0件かを判定する処理は [`preflight_ratchet.py`](../scripts/preflight_ratchet.py) が担当します。
 
 ## 検査先で起こること
 
 - [Gitフックの導入](git-hooks.md)を選んだ場合に、Gitの管理領域にフックと登録内容を保存します。
 - 確認事項の[表示を抑える設定](intent-dialogue-options.md)を保存すると、対象ルートに `.repo-preflight.json` ができます。
-- [共通CI](publish-and-ci-gate.md)を導入するときは、利用先のワークフローで検査器の版と基準値を指定します。
+- [共通CI](publish-and-ci-gate.md)を導入するときは、利用先のワークフローで検査器の版を指定します。
 
 ## 検査結果を使うとき
 

@@ -1,4 +1,4 @@
-"""preflight_ratchet の判定。検査本体は差し替え、件数の比べ方だけを確かめる。"""
+"""preflight_ratchet の判定。検査本体は差し替え、件数の扱いだけを確かめる。"""
 
 import json
 import subprocess
@@ -55,35 +55,66 @@ def test_検査が欠けた結果は判定に使わない():
         r.counts_from_report(broken)
 
 
-def test_基準値が無ければ全検査0件が基準():
-    assert r.evaluate(ZERO, None, None)["status"] == "pass"
-    current = dict(ZERO, personal_path_scan=1)
-    assert r.evaluate(current, None, None)["status"] == "blocked"
+def test_指摘が1件でもあれば止まる():
+    assert r.evaluate(ZERO, None)["status"] == "pass"
+    assert r.evaluate(ZERO, ZERO)["status"] == "pass"
+    for name in r.RATCHET_CHECKS:
+        for baseline in (None, ZERO):
+            result = r.evaluate(dict(ZERO, **{name: 1}), baseline)
+            assert result["status"] == "blocked"
+            assert [item["check"] for item in result["increased"]] == [name]
 
 
-def test_増えたら失敗し減ったら締め忘れで失敗する():
-    baseline = dict(ZERO, personal_path_scan=3)
-    assert r.evaluate(baseline, baseline, None)["status"] == "pass"
-    more = dict(baseline, personal_path_scan=4)
-    assert r.evaluate(more, baseline, None)["status"] == "blocked"
-    fewer = dict(baseline, personal_path_scan=2)
-    assert r.evaluate(fewer, baseline, None)["status"] == "stale_baseline"
+def _run_main(tmp_path, monkeypatch, scan, counts, *args):
+    path = tmp_path / r.DEFAULT_BASELINE
+    path.parent.mkdir()
+    path.write_text(
+        json.dumps({"schema": r.BASELINE_SCHEMA, "counts": counts}), encoding="utf-8"
+    )
+    monkeypatch.setattr(r, "run_scan", lambda repo, scan_args: scan)
+    return r.main(["--repo", str(tmp_path), *args]), path
 
 
-def test_比較元より緩めた基準値は失敗():
-    base = dict(ZERO, personal_path_scan=2)
-    loosened = dict(ZERO, personal_path_scan=3)
-    result = r.evaluate(loosened, loosened, base)
-    assert result["status"] == "blocked"
-    assert result["loosened"][0]["check"] == "personal_path_scan"
+def test_同じ件数で指摘が入れ替わっても通さない(tmp_path, monkeypatch, capsys):
+    swapped = report(personal_path_scan={"status": "fail", "files": ["new"]})
+    code, _ = _run_main(tmp_path, monkeypatch, swapped, {"personal_path_scan": 1})
+    out = capsys.readouterr()
+    assert code == 1
+    assert json.loads(out.out)["status"] == "blocked"
+    assert "指摘を直し" in out.err and "0 にして" in out.err
 
 
-def test_締める更新は下げるだけで上げない():
-    baseline = dict(ZERO, personal_path_scan=3, secret_scan=1)
-    lowered = r.tighten(dict(baseline, personal_path_scan=1), baseline)
-    assert lowered["written"] and lowered["counts"]["personal_path_scan"] == 1
-    raised = r.tighten(dict(baseline, secret_scan=2), baseline)
-    assert not raised["written"]
+def test_0でない基準値は指摘が無くても止まる(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, report(), {"origin": 2})
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert out["increased"] == []
+    assert out["loosened"] == [{"check": "origin", "base": 0, "baseline": 2}]
+
+
+def test_0でない基準値でも検査の失敗はexit2(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(tmp_path, monkeypatch, {"status": "tool_error"}, {"origin": 2})
+    assert code == 2
+
+
+def test_比較元refは受け取るが判定に使わない(tmp_path, monkeypatch, capsys):
+    code, _ = _run_main(
+        tmp_path, monkeypatch, report(), ZERO, "--baseline-base-ref", "no-such-ref"
+    )
+    assert code == 0
+
+
+@pytest.mark.parametrize(
+    ("scan", "expected"), [(report(), 0), (report(origin={"status": "fail"}), 1)]
+)
+def test_基準値の更新は全件0だけを書き指摘は通さない(
+    tmp_path, monkeypatch, capsys, scan, expected
+):
+    code, path = _run_main(
+        tmp_path, monkeypatch, scan, {"origin": 2}, "--update-baseline"
+    )
+    assert code == expected
+    assert json.loads(path.read_text(encoding="utf-8"))["counts"] == ZERO
 
 
 @pytest.mark.parametrize(
@@ -110,7 +141,7 @@ def _git(repo, *args):
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
 
 
-def test_比較元refの基準値を読む(tmp_path):
+def test_指定したcommitの基準値を読む(tmp_path):
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "config", "user.name", "t")
     _git(tmp_path, "config", "user.email", "t@example.invalid")

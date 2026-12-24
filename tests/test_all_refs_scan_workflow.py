@@ -325,11 +325,19 @@ def origin(tmp_path, monkeypatch):
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.name", PUBLIC_NAME)
     git(repo, "config", "user.email", PUBLIC_EMAIL)
-    (repo / "README.md").write_text("fixture\n", encoding="utf-8")
-    git(repo, "add", "README.md")
+    for name in ("README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md"):
+        (repo / name).write_text("fixture\n", encoding="utf-8")
+    workflow = repo / ".github/workflows/check.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(
+        "name: fixture\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n"
+        "    steps:\n      - run: echo fixture\n",
+        encoding="utf-8",
+    )
+    git(repo, "add", ".")
     git(repo, "commit", "-qm", "base")
     git(repo, "remote", "add", "origin", ORIGIN_URL)
-    # 小さい repo なので必須文書・CI 設定の件数は 0 にならない。人がレビューして入れた基準値として main に置く
+    # 指摘の無い小さい repo。全件 0 の基準値を main に置く
     subprocess.run(
         [
             sys.executable,

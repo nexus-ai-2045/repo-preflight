@@ -224,11 +224,8 @@ def make_min_repo(base: Path) -> Path:
         "LICENSE",
         "SECURITY.md",
         "CONTRIBUTING.md",
-        "PREFLIGHT.md",
     ):
         body = f"# {name}\n"
-        if name == "PREFLIGHT.md":
-            body = "<!-- repo-preflight:review-record -->\n" + body
         (repo / name).write_text(body, encoding="utf-8")
     workflow = repo / ".github" / "workflows" / "smoke.yml"
     workflow.parent.mkdir(parents=True)

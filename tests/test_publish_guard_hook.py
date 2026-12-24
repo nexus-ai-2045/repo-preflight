@@ -61,6 +61,112 @@ def test_公開しない操作は通す(command):
     assert run(bash(command)) is None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        'V=public; gh repo edit o/n --visibility "$V"',
+        "gh repo edit o/n --visibility=$V",
+        "gh repo edit o/n --visibility \\\n  $V",
+        "N=$(grep -c ')' f); gh repo edit o/n --visibility \"$V\"",
+        "GH_HOST=github.com gh repo edit o/n --visibility $V",
+        "sudo -u me gh repo edit o/n --visibility $V",
+        "bash -c 'gh repo edit o/n --visibility $V'",
+        "gh repo create o/n $FLAGS",
+        'gh repo create o/n "--$V"',
+        "gh api -X PATCH repos/o/n --input body.json",
+        "gh api --method PATCH /repos/o/n --input - < body.json",
+        "gh api repos/$R -X PATCH --input body.json",
+        "gh api 'repos/{owner}/{repo}' -X PATCH --input=body.json",
+        "gh api -X PATCH repos/o/n -F private=$P",
+        "gh api -X PATCH repos/o/n -F private=@p.txt",
+        "gh api -X PATCH repos/o/n -f visibility=$V",
+        "gh api -X PATCH repos/o/n $OPTS",
+        "gh api user/repos -f name=x",
+        "gh api -X POST orgs/acme/repos --input body.json",
+        "curl -X PATCH https://api.github.com/repos/o/n -d @body.json",
+        'curl -X PATCH https://api.github.com/repos/o/n --data "$BODY"',
+        'curl https://api.github.com/user/repos -d \'{"name":"x"}\'',
+        'curl -X PATCH https://api.github.com/repos/o/n -d "{\\"private\\": false}"',
+        "gh repo new o/n --public",
+        "if ! gh api -X PATCH repos/o/n --input body.json; then exit 1; fi",
+        "{ gh repo edit o/n --visibility $V; }",
+        'GH_TOKEN="$(gh auth token)" gh repo edit o/n --visibility "$V"',
+        "timeout 60 gh api -X PATCH repos/o/n --input body.json",
+        'echo n | xargs -I{} gh repo edit o/{} --visibility "$V"',
+        "gh api -X PATCH repos/o/n --jq '.private | not' --input body.json",
+        "curl -X PATCH https://api.github.com/repos/o/n -H 'Content-Type: application/json; charset=utf-8' -d @body.json",
+        "curl -X PATCH https://api.github.com/repos/o/n --json @body.json",
+        'curl -X PATCH https://api.github.com/repos/o/n -H "Authorization: Bearer $T" -d @body.json',
+        "gh.exe repo edit o/n --visibility $V",
+        "gh repo edit o/n `\n  --visibility $V",
+        "gh api -X POST repos/o/n/generate -f name=x",
+    ],
+)
+def test_値を文字で読めない公開設定の変更は止める(command):
+    assert denied(run(bash(command)))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "OPTS='-F private=false'; gh api -X PATCH repos/o/n $OPTS",
+        "GH_PATH=/opt/bin/gh gh repo edit o/n --visibility public",
+        "gh api graphql -f query=\"$(cat <<'EOF'\nmutation{createRepository(input:"
+        '{name:"n",visibility:PUBLIC}){clientMutationId}}\nEOF\n)"',
+        "gh pr list; python3 - <<'EOF'\nos.system('gh repo edit o/n --visibility public')\nEOF",
+    ],
+)
+def test_前から止めていた書き方は今も止める(command):
+    assert denied(run(bash(command)))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'gh repo edit o/n --visibility "private"',
+        "bash -c 'gh repo edit o/n --visibility internal'",
+        "gh repo edit o/n --visibility private; echo $V",
+        'gh repo edit "$R" --description "$D"',
+        'gh repo create "$R" --private --description "$D"',
+        "gh repo create --help",
+        "gh repo view $R",
+        "gh api repos/o/n --jq .private",
+        "gh api repos/$R",
+        "gh api user/repos --paginate",
+        "gh api -X GET user/repos -f type=owner",
+        "gh api user/repos -f name=x -F private=true",
+        "gh api repos/o/n/issues --input body.json",
+        "gh api -X POST repos/$OWNER/$NAME/pulls --input body.json",
+        "gh api -X PATCH repos/o/n -F private=true",
+        "gh api -X PATCH repos/o/n -f description=x",
+        "curl -s https://api.github.com/repos/o/n",
+        'curl -X POST "$API/posts" -d \'{"visibility":"public"}\'',
+        "grep -rn 'gh repo edit --visibility $V' docs",
+        "gh pr create --title x --body 'gh repo create $NAME の説明'",
+        "gh api -X POST repos/o/n/releases/generate-notes -f tag_name=v1.0.0",
+        'curl -X PATCH https://api.github.com/repos/o/n -H "Authorization: Bearer $T" -d \'{"description":"x"}\'',
+        'curl https://api.github.com/user/repos -H "Authorization: token $T" -d \'{"name":"x","private":true}\'',
+        'curl https://api.github.com/user/repos -d \'{\n  "name": "x",\n  "private": true\n}\'',
+        'gh api -X PATCH repos/o/n -F has_wiki=false > "$OUT"',
+        'gh api -X PATCH repos/o/n -f homepage=x --jq "$Q"',
+        'gh repo create "$NAME" --description "lint & format" --private',
+        'gh repo create "$(basename "$PWD" | tr A-Z a-z)" --private',
+        "curl -s -f https://api.github.com/orgs/acme/repos",
+    ],
+)
+def test_ふだんの操作は通す(command):
+    assert run(bash(command)) is None
+
+
+def test_長い入力でも待たせない():
+    import time
+
+    start = time.perf_counter()
+    for text in ("\n" * 40000, "(" * 40000, "a(b){c=d/e;}" * 9000, "x('a/b" * 9000):
+        h.bash_command_publishes(text)
+    assert time.perf_counter() - start < 5
+
+
 def test_MCPでprivate指定の無いrepository作成は止める():
     event = {"tool_name": "mcp__github__create_repository", "tool_input": {"name": "x"}}
     assert denied(run(event))

@@ -22,7 +22,6 @@ NEVER_DISMISSIBLE_KINDS = frozenset(
         "privacy_hold",
         "tool_error",
         "missing_artifact",
-        "invalid_artifact",
         "worktree_state",
         "identity_hold",
         "missing_remote",

@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""repo-preflight の検査結果をラチェットで判定する（CI ゲート用）。
+"""repo-preflight の検査結果を判定する（CI ゲート用）。
 
-readiness_scan.py を検査モードで実行し、自動検査ごとの指摘件数を基準値ファイルと比べる。
+readiness_scan.py を検査モードで実行し、自動検査ごとの指摘件数を数える。
 
-- 件数が基準値より増えた検査が一つでもあれば `blocked`（exit 1）
-- 基準値より減ったのに基準値ファイルを締めていなければ `stale_baseline`（exit 1）。
-  `--update-baseline` で締める。基準値を上げる更新はこのスクリプトでは行わない。
-- `--baseline-base-ref` を渡すと、比較元の基準値より緩めた基準値も `blocked` にする。
-- 検査そのものが失敗した（tool_error）ときは基準値に関係なく exit 2。
+- 指摘が1件でもあれば `blocked`（exit 1）
+- 基準値ファイルに 0 でない件数があれば `blocked`（exit 1）。既存の指摘の免除には使えない。
+- 検査そのものが失敗した（tool_error）ときは exit 2。
 
 件数だけを扱い、指摘の中身（path・secret）は出力しない。
-基準値で見逃せるのは CI の判定だけで、公開の判定（publish_gate.py）は基準値を使わない。
+基準値ファイルは全件 0 だけを受け付ける（ADR-0029）。
 """
 
 from __future__ import annotations
@@ -127,7 +125,7 @@ def render_baseline(counts: dict[str, int]) -> str:
 
 
 def read_baseline_at_ref(repo: Path, ref: str, rel_path: str) -> dict[str, int] | None:
-    """比較元 ref の基準値。ファイルが無ければ None（初回導入）。"""
+    """ref の commit にある基準値。ファイルが無ければ None。"""
     verify = subprocess.run(
         [
             "git",
@@ -144,7 +142,7 @@ def read_baseline_at_ref(repo: Path, ref: str, rel_path: str) -> dict[str, int] 
         errors="replace",
     )
     if verify.returncode != 0:
-        raise RatchetError("baseline base ref: not found")
+        raise RatchetError("baseline ref: not found")
     shown = subprocess.run(
         ["git", "-C", str(repo), "show", f"{ref}:{rel_path}"],
         capture_output=True,
@@ -159,11 +157,10 @@ def read_baseline_at_ref(repo: Path, ref: str, rel_path: str) -> dict[str, int] 
         )
         if exists.returncode != 0:
             return None
-        raise RatchetError("baseline base ref: unreadable")
-    return parse_baseline(shown.stdout, "baseline at base ref")
+        raise RatchetError("baseline ref: unreadable")
+    return parse_baseline(shown.stdout, "baseline at ref")
 
 
-REPO_IDENTITY_POLICY = ".repo-preflight/identity-policy.json"
 DEFAULT_IDENTITY_POLICY = (
     SCAN_SCRIPT.parent.parent / "references" / "public-commit-identities.json"
 )
@@ -188,75 +185,34 @@ def run_scan(repo: Path, scan_args: list[str]) -> dict:
         raise RatchetError("scan: output is not JSON") from exc
 
 
-def evaluate(
-    current: dict[str, int],
-    baseline: dict[str, int] | None,
-    base_baseline: dict[str, int] | None,
-) -> dict:
-    """基準値ファイルが無い repo は全検査 0 件を基準にする。"""
-    increased = []
-    improved = []
-    loosened = []
-    effective = baseline or {name: 0 for name in RATCHET_CHECKS}
-    for name in RATCHET_CHECKS:
-        if current[name] > effective[name]:
-            increased.append(
-                {"check": name, "baseline": effective[name], "current": current[name]}
-            )
-        elif current[name] < effective[name]:
-            improved.append(
-                {"check": name, "baseline": effective[name], "current": current[name]}
-            )
-    # base_baseline が None なのは比較元 ref を渡さなかったときだけ（main で全件 0 に置き換える）
-    if baseline is not None and base_baseline is not None:
-        for name in RATCHET_CHECKS:
-            if baseline[name] > base_baseline[name]:
-                loosened.append(
-                    {
-                        "check": name,
-                        "base": base_baseline[name],
-                        "baseline": baseline[name],
-                    }
-                )
-    if increased or loosened:
-        status = "blocked"
-    elif improved:
-        status = "stale_baseline"
-    else:
-        status = "pass"
+def evaluate(current: dict[str, int], baseline: dict[str, int] | None) -> dict:
+    """指摘も、0 でない基準値も、1件でもあれば止める。"""
+    increased = [
+        {"check": name, "baseline": 0, "current": current[name]}
+        for name in RATCHET_CHECKS
+        if current[name]
+    ]
+    loosened = [
+        {"check": name, "base": 0, "baseline": baseline[name]}
+        for name in RATCHET_CHECKS
+        if baseline is not None and baseline[name]
+    ]
     return {
         "schema": SCHEMA,
-        "status": status,
+        "status": "blocked" if increased or loosened else "pass",
         "counts": current,
         "baseline": baseline,
         "increased": increased,
-        "improved": improved,
         "loosened": loosened,
     }
 
 
-def tighten(current: dict[str, int], baseline: dict[str, int] | None) -> dict:
-    """基準値を締める。増えた検査があれば書かない。"""
-    if baseline is None:
-        return {"written": True, "counts": dict(current)}
-    if any(current[name] > baseline[name] for name in RATCHET_CHECKS):
-        return {"written": False, "counts": baseline}
-    return {
-        "written": True,
-        "counts": {name: min(current[name], baseline[name]) for name in RATCHET_CHECKS},
-    }
-
-
 MESSAGES = {
-    "pass": "基準値から増えていません。",
+    "pass": "指摘はありません。",
     "blocked": (
-        "基準値より指摘が増えた、または基準値が緩められました。"
-        "基準値ファイルが無い repo、比較元に基準値が無い PR は全検査 0 件が基準です。"
-        "0 でない基準値を入れるときは `--update-baseline` で作り、人がレビューして通してください。"
-    ),
-    "stale_baseline": (
-        "指摘が減りました。同じ変更で `python scripts/preflight_ratchet.py "
-        "--repo . --update-baseline` を実行して基準値を締めてください。"
+        "指摘があるか、基準値ファイルに 0 でない件数があります。"
+        "指摘を直し、基準値は全件 0 にしてください（`--update-baseline` で書けます）。"
+        "基準値で指摘を免除することはできません。"
     ),
 }
 
@@ -267,11 +223,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--baseline",
         default=DEFAULT_BASELINE,
-        help=f"repo からの相対 path（既定: {DEFAULT_BASELINE}）",
+        help=(
+            "基準値ファイルの、repo からの相対 path"
+            f"（既定: {DEFAULT_BASELINE}）。全件 0 だけを受け付ける"
+        ),
     )
     parser.add_argument(
         "--baseline-base-ref",
-        help="この ref の基準値より緩めていないかも確かめる（PR の比較元など）",
+        help="互換のため受け取るだけ。判定は変わらない",
     )
     parser.add_argument(
         "--consistency-base-ref",
@@ -281,15 +240,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--allowed-identities",
         type=Path,
         default=None,
-        help=(
-            "readiness_scan.py へ渡す許可名義の一覧。既定はリポの "
-            f"{REPO_IDENTITY_POLICY}（比較元 ref があればその時点の版）、無ければ同梱の一覧"
-        ),
+        help=("readiness_scan.py へ渡す許可名義の一覧（既定は同梱の一覧）"),
     )
     parser.add_argument(
         "--update-baseline",
         action="store_true",
-        help="基準値を作る、または締める（上げる更新はしない）",
+        help="全件 0 の基準値ファイルを書く。指摘の判定は変わらない",
     )
     return parser
 
@@ -319,14 +275,6 @@ def main(argv: list[str] | None = None) -> int:
             if baseline_path.is_file()
             else None
         )
-        base_baseline = (
-            read_baseline_at_ref(repo, args.baseline_base_ref, rel.as_posix())
-            if args.baseline_base_ref
-            else None
-        )
-        if args.baseline_base_ref and base_baseline is None:
-            # 比較元に基準値が無い = 比較元は全件 0。PR が足した基準値も緩めとして数える
-            base_baseline = {name: 0 for name in RATCHET_CHECKS}
         current = counts_from_report(run_scan(repo, scan_args))
     except AttributionBlocked:
         print(
@@ -344,20 +292,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.update_baseline:
-        result = tighten(current, baseline)
-        if not result["written"]:
-            report = evaluate(current, baseline, None)
-            print(json.dumps(report, ensure_ascii=False, indent=2))
-            print(
-                "error: 指摘が増えた検査があるため基準値を更新しません。",
-                file=sys.stderr,
-            )
-            return 1
         baseline_path.parent.mkdir(parents=True, exist_ok=True)
-        baseline_path.write_text(render_baseline(result["counts"]), encoding="utf-8")
-        baseline = result["counts"]
+        baseline = {name: 0 for name in RATCHET_CHECKS}
+        baseline_path.write_text(render_baseline(baseline), encoding="utf-8")
 
-    report = evaluate(current, baseline, base_baseline)
+    report = evaluate(current, baseline)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     print(MESSAGES[report["status"]], file=sys.stderr)
     return 0 if report["status"] == "pass" else 1

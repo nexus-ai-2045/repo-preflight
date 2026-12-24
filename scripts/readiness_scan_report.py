@@ -270,8 +270,6 @@ def format_check_line(name: str, check: dict) -> str:
     if name == "required_documents":
         if check.get("missing"):
             detail_parts.append(f"missing={','.join(check['missing'])}")
-        if check.get("invalid"):
-            detail_parts.append(f"invalid={','.join(check['invalid'])}")
     if name == "personal_path_scan" and check.get("files"):
         detail_parts.append(f"files={len(check['files'])}")
     if name == "personal_path_scan" and check.get("unscanned_files"):

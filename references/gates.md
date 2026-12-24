@@ -14,7 +14,7 @@ AI エージェントは repo 作成 / push / PR / merge / 公開 / release の�
 - secret、個人情報、絶対path、第三者素材の権利が未処理。
 - dependency advisory、license、CI workflow securityが未検査またはstale。
 - test、build、smoke test、E2E、reviewの必須checkが失敗。
-- project登録、PREFLIGHT、人間目視reviewが現在HEADと一致しない。
+- project登録、人間目視reviewが現在HEADと一致しない。
 - intent 対話の status が `needs_human_input` / `blocked` のまま。
 
 ## GitHub操作
