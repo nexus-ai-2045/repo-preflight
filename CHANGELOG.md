@@ -16,6 +16,14 @@
 
 - `scripts/publish_guard_hook.py` が、値を文字で読めない公開設定の変更も止めます。公開先を変数で渡す `gh repo edit` や、本文をファイルで渡す `gh api` での変更が対象です。前から止めていた操作は今も止めます。残るすり抜けは [docs/publish-and-ci-gate.md](docs/publish-and-ci-gate.md) に書きました。
 
+### Git フックが止まった理由を出す
+
+- 登録と今の環境が食い違って止まったとき、`hook_conflict` に続けて理由（`python_changed` など）と直し方の場所を出します。これまでは理由が分かりませんでした。直し方は [docs/git-hooks.md](docs/git-hooks.md) の「止まったとき」に書きました。
+
+### 利用者の使い方で確かめる手順を足す
+
+- 仮のリポジトリで検査・共通 CI の判定・公開ガード・Git フックを動かし、止まる物が止まるかを確かめるスキル `verify-repo-preflight` を足しました。CI でも動きます。
+
 ### PDF 検査の固定版を pypdf 7.4.1 に上げる
 
 - `media`・`test` の pypdf を 7.3.1 から 7.4.1 に上げました。ASCII85 の展開と、展開した中身の保持に上限を付ける安全面の修正を含みます。

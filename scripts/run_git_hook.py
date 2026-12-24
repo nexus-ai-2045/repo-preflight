@@ -141,7 +141,12 @@ def main(argv=None):
     data = sys.stdin.buffer.read() if options.hook == "pre-push" else None
     try:
         return run(options.manifest, options.manifest_sha, options.hook, args, data)
-    except (HookError, OSError, ValueError, KeyError, TypeError):
+    except HookError as exc:
+        # 理由は決まった語だけ。パスや値は含まない。
+        print(f"repo-preflight hook_conflict: {exc}", file=sys.stderr)
+        print("直し方: docs/git-hooks.md の「止まったとき」", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError, TypeError):
         print("repo-preflight hook_conflict", file=sys.stderr)
         return 1
 

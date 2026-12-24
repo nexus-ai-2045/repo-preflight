@@ -51,6 +51,17 @@ python3 scripts/manage_git_hooks.py uninstall --repo /path/to/target
 
 起動用の小さなコードを導入時に管理ディレクトリへ固定し、checkoutのコードは照合後に呼びます。これは、ローカルファイルを自由に書き換えられる利用者に対する署名や権限制御ではありません。
 
+## 止まったとき
+
+コミットや push が `repo-preflight hook_conflict: 理由` で止まったら、検査の中身ではなく、登録と今の環境が食い違っています。`--no-verify` で飛ばさず、変わった物が自分の変更かを確かめてから直してください。
+
+| 理由 | 起きたこと | 直し方 |
+|---|---|---|
+| `python_changed` | 登録した Python が更新された | `update` |
+| `source_changed` | 登録した検査器の中身が変わった、または移動した | 使う版の checkout から `update` |
+| `original_hooks_changed` | 元からあるフックが増減した。global を呼び継ぐ登録では中身の変更も含む | 増減だけなら `update`。それで直らなければ `uninstall` してから、最初と同じ引数で `install` |
+| その他 | 登録の書き換えや、操作の途中 | `status` の結果を見て、原因が分かるまで上書きしない |
+
 ## AIの入口から使う
 
 ```bash

@@ -15,6 +15,16 @@
   "rules": [
     {
       "changes": [
+        ".claude/skills/**",
+        "tests/test_verify_user_paths.py"
+      ],
+      "tests": [
+        "tests/test_verify_user_paths.py"
+      ],
+      "dependency_mode": "mapped"
+    },
+    {
+      "changes": [
         "CODE_OF_CONDUCT.md",
         "CONTRIBUTING.md",
         "OPERATIONS.md",
