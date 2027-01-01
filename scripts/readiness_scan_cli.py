@@ -400,8 +400,8 @@ def build_parser(gate: ModuleType) -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--dismissal-mode",
-        choices=["forever", "7d", "30d", "90d"],
-        help="--record-dismissal と併用。forever / 7d / 30d / 90d",
+        choices=["7d", "30d"],
+        help="--record-dismissal と併用。7d / 30d（最大30日）",
     )
     parser.add_argument(
         "--dismissal-reason",

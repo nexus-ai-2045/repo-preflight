@@ -15,6 +15,10 @@ from typing import Any
 PREFERENCES_SCHEMA = "repo-preflight.preferences/v1"
 PREFERENCES_FILENAME = ".repo-preflight.json"
 
+# 質問を隠せる期間の上限。記録した日から数える
+MAX_DISMISSAL_DAYS = 30
+DISMISSAL_DAYS = {"7d": 7, "30d": MAX_DISMISSAL_DAYS}
+
 # 絶対に「次から出さない」を付けない kind
 NEVER_DISMISSIBLE_KINDS = frozenset(
     {
@@ -104,21 +108,23 @@ def _parse_iso_date(value: str) -> date | None:
 
 
 def dismissal_is_active(entry: dict[str, Any], *, today: date | None = None) -> bool:
+    """記録日から30日を超えて隠さない。期間を確かめられない記録では隠さない。"""
     if not isinstance(entry, dict):
         return False
+    started = _parse_iso_date(str(entry.get("dismissed_at")))
+    current = today or datetime.now(timezone.utc).date()
+    if started is None or started > current:
+        return False
+    limit = started + timedelta(days=MAX_DISMISSAL_DAYS)
     mode = entry.get("mode")
-    if mode == "forever":
-        return True
     if mode == "snooze":
-        until = entry.get("until")
-        if not until:
+        until = _parse_iso_date(str(entry.get("until")))
+        if until is None:
             return False
-        until_date = _parse_iso_date(str(until))
-        if until_date is None:
-            return False
-        current = today or datetime.now(timezone.utc).date()
-        return current <= until_date
-    return False
+        limit = min(limit, until)
+    elif mode != "forever":  # forever は旧版が書いた記録にだけ残る
+        return False
+    return current <= limit
 
 
 def active_dismissal_ids(
@@ -132,52 +138,22 @@ def active_dismissal_ids(
 
 
 def max_dismissal_mode(proposal: dict[str, Any]) -> str | None:
-    """提案ごとに許可する最大 dismiss。None なら抑止不可。
-
-    - forever: 次から出さない
-    - 90d / 30d / 7d: 期限付き snooze のみ
-    """
+    """提案ごとに許可する最大 dismiss。None なら抑止不可。"""
     kind = proposal.get("kind")
-    severity = proposal.get("severity")
     if kind in NEVER_DISMISSIBLE_KINDS:
         return None
-    if kind == "github_baseline":
-        return "90d"
-    if severity == "recommended":
-        return "forever"
-    if kind == "external_evidence" and severity == "required":
-        # merge/publish 前の CI 未確認など。永久スキップは不可
-        return "30d"
-    if severity == "required":
+    if proposal.get("severity") == "required" and kind not in {
+        "github_baseline",
+        "external_evidence",
+    }:
         return None
-    return "forever"
+    return "30d"
 
 
 def dismissal_options_for(proposal: dict[str, Any]) -> list[dict[str, str]]:
-    mode = max_dismissal_mode(proposal)
-    if mode is None:
+    if max_dismissal_mode(proposal) is None:
         return []
-    options = [
-        {
-            "id": "dismiss_30d",
-            "label": "30日間はこの項目を出さない",
-        }
-    ]
-    if mode in {"90d", "forever"}:
-        options.append(
-            {
-                "id": "dismiss_90d",
-                "label": "90日間はこの項目を出さない",
-            }
-        )
-    if mode == "forever":
-        options.append(
-            {
-                "id": "dismiss_forever",
-                "label": "次からこの項目は出さない (設定を残したまま)",
-            }
-        )
-    return options
+    return [{"id": "dismiss_30d", "label": "30日間はこの項目を出さない"}]
 
 
 def apply_dismissal_options(proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -236,23 +212,15 @@ def record_dismissal(
     reason: str = "",
     today: date | None = None,
 ) -> dict[str, Any]:
+    if mode not in DISMISSAL_DAYS:
+        raise ValueError(f"unknown dismissal mode: {mode}")
     current = today or datetime.now(timezone.utc).date()
     entry: dict[str, Any] = {
         "dismissed_at": current.isoformat(),
         "reason": reason,
+        "mode": "snooze",
+        "until": (current + timedelta(days=DISMISSAL_DAYS[mode])).isoformat(),
     }
-    if mode == "forever":
-        entry["mode"] = "forever"
-    elif mode in {"7d", "30d", "90d"}:
-        days = int(mode[:-1])
-        entry["mode"] = "snooze"
-        entry["until"] = (current + timedelta(days=days)).isoformat()
-    elif mode.startswith("snooze_"):
-        days = int(mode.split("_", 1)[1].rstrip("d"))
-        entry["mode"] = "snooze"
-        entry["until"] = (current + timedelta(days=days)).isoformat()
-    else:
-        raise ValueError(f"unknown dismissal mode: {mode}")
     prefs = dict(preferences)
     dismissals = dict(prefs.get("dismissals") or {})
     dismissals[proposal_id] = entry
@@ -262,10 +230,6 @@ def record_dismissal(
 
 
 def map_answer_to_dismissal_mode(answer_id: str) -> str | None:
-    if answer_id == "dismiss_forever":
-        return "forever"
-    if answer_id == "dismiss_90d":
-        return "90d"
     if answer_id == "dismiss_30d":
         return "30d"
     if answer_id == "dismiss_7d":

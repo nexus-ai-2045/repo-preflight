@@ -2,9 +2,11 @@ import importlib.util
 import json
 import subprocess
 import sys
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCAN_SCRIPT = ROOT / "scripts" / "readiness_scan.py"
@@ -61,8 +63,8 @@ def test_recommended_proposal_gets_dismiss_options():
     enriched = PREFS.apply_dismissal_options([proposal])[0]
     assert enriched["dismissible"] is True
     ids = {opt["id"] for opt in enriched["options"]}
-    assert "dismiss_forever" in ids
-    assert "dismiss_30d" in ids
+    assert {i for i in ids if i.startswith("dismiss_")} == {"dismiss_30d"}
+    assert enriched["max_dismissal"] == "30d"
 
 
 def test_security_hold_is_never_dismissible():
@@ -84,7 +86,7 @@ def test_active_dismissal_filters_proposal(tmp_path: Path):
     repo = make_repo(tmp_path)
     prefs = PREFS.empty_preferences()
     prefs = PREFS.record_dismissal(
-        prefs, "configure_expected_identity", mode="forever", reason="skip"
+        prefs, "configure_expected_identity", mode="30d", reason="skip"
     )
     PREFS.save_preferences(repo, prefs)
 
@@ -110,7 +112,7 @@ def test_secret_dismissal_record_does_not_suppress_hold(tmp_path: Path):
     prefs = PREFS.record_dismissal(
         PREFS.empty_preferences(),
         "resolve_secret_findings",
-        mode="forever",
+        mode="30d",
     )
     scan = SCAN.scan(repo)
     dialogue = DIALOGUE.build_dialogue(
@@ -191,6 +193,94 @@ def test_cli_record_dismissal(tmp_path: Path):
     saved = json.loads((repo / ".repo-preflight.json").read_text(encoding="utf-8"))
     assert saved["dismissals"]["configure_expected_identity"]["mode"] == "snooze"
     assert "until" in saved["dismissals"]["configure_expected_identity"]
+
+
+@pytest.mark.parametrize("mode", ["forever", "90d", "31d", "snooze_31d", "snooze_7d"])
+def test_record_dismissal_rejects_modes_outside_30_days(mode):
+    with pytest.raises(ValueError):
+        PREFS.record_dismissal(PREFS.empty_preferences(), "x", mode=mode)
+
+
+@pytest.mark.parametrize("mode", ["forever", "90d"])
+def test_cli_rejects_modes_longer_than_30_days(tmp_path, mode, capsys):
+    with pytest.raises(SystemExit) as caught:
+        SCAN.main(
+            [
+                "--repo",
+                str(tmp_path),
+                "--record-dismissal",
+                "x",
+                "--dismissal-mode",
+                mode,
+            ]
+        )
+    assert caught.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+    assert not (tmp_path / ".repo-preflight.json").exists()
+
+
+@pytest.mark.parametrize(
+    "entry,last_hidden_day",
+    [
+        ({"mode": "forever", "dismissed_at": "2026-08-01"}, date(2026, 8, 31)),
+        (
+            {"mode": "snooze", "dismissed_at": "2026-08-01", "until": "2026-10-30"},
+            date(2026, 8, 31),
+        ),
+        (
+            {"mode": "snooze", "dismissed_at": "2026-08-01", "until": "2026-08-08"},
+            date(2026, 8, 8),
+        ),
+    ],
+)
+def test_dismissal_ends_within_30_days_of_recording(entry, last_hidden_day):
+    """旧版が書いた無期限・90日の記録も、記録日から30日で再び表示する。"""
+    assert PREFS.dismissal_is_active(entry, today=last_hidden_day)
+    assert not PREFS.dismissal_is_active(
+        entry, today=last_hidden_day + timedelta(days=1)
+    )
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"mode": "forever"},
+        {"mode": "forever", "dismissed_at": "unknown"},
+        {"mode": "forever", "dismissed_at": None},
+        {"mode": "snooze", "until": "2026-08-20"},
+        {"mode": "snooze", "dismissed_at": "2026-08-01"},
+        {"mode": "snooze", "dismissed_at": "2026-08-01", "until": "unknown"},
+        {"mode": "forever", "dismissed_at": "2099-01-01"},
+        {"mode": "forever", "dismissed_at": "9999-12-31"},
+        {"mode": "snooze", "dismissed_at": "2099-01-01", "until": "2099-01-20"},
+        {"mode": "unknown", "dismissed_at": "2026-08-01"},
+        "forever",
+    ],
+)
+def test_dismissal_without_a_usable_period_is_shown(entry):
+    """期間を確かめられない記録と未来日の記録では隠さない。"""
+    assert not PREFS.dismissal_is_active(entry, today=date(2026, 8, 10))
+
+
+def test_expired_forever_record_shows_the_proposal_again():
+    proposal = {"id": "x", "kind": "optional_policy", "severity": "recommended"}
+    prefs = {"dismissals": {"x": {"mode": "forever", "dismissed_at": "2026-08-01"}}}
+    visible, hidden = PREFS.filter_dismissed_proposals(
+        [proposal], prefs, today=date(2026, 9, 1)
+    )
+    assert (visible, hidden) == ([proposal], [])
+
+
+def test_template_dismissals_follow_the_30_day_limit():
+    template = json.loads(
+        (ROOT / "assets/.repo-preflight.template.json").read_text(encoding="utf-8")
+    )
+    for entry in template["dismissals"].values():
+        assert entry["mode"] == "snooze"
+        period = date.fromisoformat(entry["until"]) - date.fromisoformat(
+            entry["dismissed_at"]
+        )
+        assert period <= timedelta(days=30)
 
 
 def test_guide_contains_baseline_marker():

@@ -2,22 +2,22 @@
 
 [AIエージェントから使う](../README.md#aiエージェントから使う) の補足です。質問パケットそのものの契約は[CLI・AI連携の詳細](cli-reference.md#aiエージェントから使う)を参照してください。
 
-## 次から出さない (dismiss / snooze)
+## 一定期間出さない (dismiss / snooze)
 
-完璧な設定でなくても運用できるよう、**推奨・任意の再質問**には次の選択肢が付きます。
+完璧な設定でなくても運用できるよう、**推奨・任意の再質問**は最大30日だけ隠せます。対話では次の選択肢が付きます。
 
 - `dismiss_30d` — 30日間この項目を出さない
-- `dismiss_90d` — 90日間この項目を出さない
-- `dismiss_forever` — 次からこの項目は出さない
 
-対話 UI が提示するのは上記です。CLI の `--dismissal-mode` は `7d` / `30d` / `90d` / `forever` を受け付けます（`7d` は直接記録用）。
+CLI の `--dismissal-mode` は `7d` / `30d` を受け付けます（`7d` は直接記録用）。
+
+以前の版が書いた無期限・90日の記録も、記録日（`dismissed_at`）から30日を過ぎると再び質問します。記録日を読めない記録と、記録日が未来の記録では隠しません。
 
 記録先は採用先リポジトリの `.repo-preflight.json` です。
 
 ```bash
 python scripts/readiness_scan.py --repo /path/to/your-repo \
   --record-dismissal configure_expected_identity \
-  --dismissal-mode forever \
+  --dismissal-mode 30d \
   --dismissal-reason "private only for now"
 ```
 
