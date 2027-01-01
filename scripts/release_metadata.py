@@ -160,7 +160,12 @@ def review_candidates(readme: str, changed: list[str]) -> list[str]:
     """READMEが案内している先のうち、READMEを変えずに変わったファイル。"""
     if "README.md" in changed:
         return []
-    linked = set(re.findall(r"\]\(([^)#:\s]+)", readme)) - {"CHANGELOG.md", "LICENSE"}
+    # 変更のたびに増える一覧とライセンスは、説明文の見直しにつながらない
+    linked = set(re.findall(r"\]\(([^)#:\s]+)", readme)) - {
+        "CHANGELOG.md",
+        "LICENSE",
+        "docs/adr/README.md",
+    }
     # 入口のスクリプトは、同じ名前で始まる部品に分かれていることがある
     commands = tuple(
         name[: -len(".py")] for name in re.findall(r"scripts/\w+\.py", readme)

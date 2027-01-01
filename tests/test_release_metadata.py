@@ -158,7 +158,8 @@ def test_unreadable_source_stops_without_writing(
         (["scripts/runtime_smoke_part.py"], ["scripts/runtime_smoke_part.py"]),
         (["docs/git-hooks.md", "SKILL.md"], ["SKILL.md", "docs/git-hooks.md"]),
         (["docs/git-hooks.md", "README.md"], []),
-        (["CHANGELOG.md", "docs/releases/v0.15.0.md", "LICENSE"], []),
+        (["CHANGELOG.md", "docs/adr/README.md", "LICENSE"], []),
+        (["docs/releases/v0.15.0.md"], []),
         (["tests/test_readiness_scan.py", "scripts/mp4_identity.py"], []),
     ],
 )
