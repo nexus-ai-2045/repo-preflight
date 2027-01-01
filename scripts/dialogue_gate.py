@@ -41,9 +41,9 @@ AGENT_INSTRUCTIONS = (
     "secret / personal_path / 危険な履歴操作は『無視して進む』選択肢を出さない。",
     "テンプレート作成や設定変更は、ユーザーが明示的に yes した項目だけ行う。",
     "configure_settings は inspect / compare / preview まで。各設定の変更は別承認後にだけ実行する。",
-    "dismiss_30d / dismiss_90d / dismiss_forever を選ばれたら、採用先の .repo-preflight.json に記録する"
+    "dismiss_30d を選ばれたら、採用先の .repo-preflight.json に記録する"
     "（--record-dismissal または preferences API）。secret 等 dismissible=false は記録しない。",
-    "suppressed_proposals は『次から出さない』済み。必要なら設定ファイルを見せて解除方法を案内する。",
+    "suppressed_proposals は最大30日間だけ出さない項目。必要なら設定ファイルを見せて解除方法を案内する。",
     "GitHub 設定ガイドが stale なら references/github-settings.md を公式docsと突き合わせて更新し、"
     "last_reviewed を進める。自動で GitHub 全変更を追従したことにはしない。",
     "pass や ready_after_confirmation を公開承認と解釈しない。",
@@ -1111,7 +1111,7 @@ def format_dialogue_for_agent(dialogue: dict[str, Any]) -> str:
         lines.append(f"   default: {item.get('default')}")
     suppressed = dialogue.get("suppressed_proposals") or []
     if suppressed:
-        lines.extend(["", "## 次から出さない設定で抑止中"])
+        lines.extend(["", "## 期限付きで抑止中（最大30日）"])
         for item in suppressed:
             lines.append(f"- {item.get('id')}: {item.get('dismissal')}")
     baseline = dialogue.get("github_baseline") or {}

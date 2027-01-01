@@ -201,10 +201,10 @@ python scripts/readiness_scan.py --repo PATH --intent open_pr --base-ref origin/
 | `--release` | READMEの情報設計チェックも走らせる |
 | `--interactive` | コンソール補助（本体ではない） |
 | `--record-dismissal <id>` | 推奨質問の抑止を記録して終了 |
-| `--dismissal-mode` | `7d` / `30d` / `90d` / `forever` |
+| `--dismissal-mode` | `7d` / `30d`（最大30日） |
 | `--dismissal-reason` | 抑止理由（任意） |
 
-対話 UI の「次から出さない」は主に `30d` / `90d` / `forever` です。CLI は `7d` も受け付けます。
+対話 UI で隠せるのは30日間です。CLI は `7d` も受け付けます。
 
 ### 終了コード
 

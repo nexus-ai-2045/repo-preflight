@@ -76,13 +76,13 @@ baseまたはHEADが動いた場合は再検査する。
 3. `confirmations` で intent 自体の最終確認を取る。default は cancel 寄り。
 4. `status` が `needs_human_input` または `blocked` の間は **intent の外部操作を実行しない**。
 5. ユーザーが yes した項目だけ直す / 設定する。no や stop なら中止または代替案を出す。
-6. **「次から出さない」** (`dismiss_30d` / `dismiss_90d` / `dismiss_forever`) を選ばれたら、採用先 repo に記録する:
+6. **「30日間は出さない」** (`dismiss_30d`) を選ばれたら、採用先 repo に記録する:
    ```bash
    python scripts/readiness_scan.py --repo <path> \
-     --record-dismissal <proposal_id> --dismissal-mode 7d|30d|90d|forever \
+     --record-dismissal <proposal_id> --dismissal-mode 7d|30d \
      --dismissal-reason "..."
    ```
-   対話 UI の選択肢は主に `dismiss_30d` / `dismiss_90d` / `dismiss_forever`。CLI は `7d` も受け付ける。
+   隠せるのは最大30日。CLI は `7d` も受け付ける。
    secret / 必須文書欠落 / 危険操作の最終確認は dismiss できない。`suppressed_proposals` に抑止中一覧が出る。
 7. **GitHub 設定ガイドが stale** なら `references/github-settings.md` を公式 docs/changelog と突き合わせ、
    marker の `last_reviewed` を更新する。自動で GitHub 全変更を追従したことにはしない。
