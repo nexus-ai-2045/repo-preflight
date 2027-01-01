@@ -453,18 +453,9 @@
     },
     {
       "changes": [
-        "assets/ai-entry-contract.example.json",
         "docs/adr/0004-ai-constitution-entry-contract.md",
         "docs/adr/0030-remove-unused-tools.md",
-        "docs/ai-constitution-entry-contract.md",
-        "schemas/ai-entry-contract.schema.json",
-        "scripts/ai_entry_contract.py",
-        "scripts/benchmark_git_hooks.py",
-        "scripts/github_pr_review_snapshot.py",
-        "tests/test_ai_entry_contract.py",
-        "tests/test_benchmark_git_hooks.py",
-        "tests/test_cli_utf8_stdio.py",
-        "tests/test_github_pr_review_snapshot.py"
+        "tests/test_cli_utf8_stdio.py"
       ],
       "tests": [
         "tests/test_ci_runner_scope.py",

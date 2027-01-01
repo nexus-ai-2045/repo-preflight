@@ -55,30 +55,62 @@ def release_line(root: Path, expected: str | None) -> str:
     return f"[**v{version}**]({path}) · {released} · {summary}"
 
 
+RELEASE_ENTRY = r"(?m)^\[\*\*v[^\r\n]+"
+# 元データから書く値の場所。README の中で1か所だけに一致させる
+FACT_PATTERNS = {
+    "対応するPython": r"(?<=GitとPython )[\d.]+(?=以上が必要です)",
+    "Pillowの条件": r"(?<=Pillowを使う検査はPython )[\d.]+以上とPillow \d+系(?=が必要です)",
+    "必須の文書": r"(?<=\*\*必須の文書\*\*（)[^（）\r\n]*(?=）)",
+    "CIのUbuntu": r"(?<=Ubuntu（Python )[\d.・]+(?=）)",
+    "CIのWindows": r"(?<=Windows（Python )[\d.・]+(?=）)",
+    "CIのmacOS": r"(?<=macOS（Python )[\d.・]+(?=）)",
+    "最も古いPython": r"(?<=Python )[\d.]+(?= 専用の依存)",
+}
+
+
 def required_documents(root: Path) -> list[str]:
     tree = ast.parse((root / "scripts/readiness_scan.py").read_text(encoding="utf-8"))
+    writes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name)
+        and node.id == "REQUIRED"
+        and isinstance(node.ctx, ast.Store)
+    ]
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "REQUIRED"
-            for target in node.targets
-        ):
+        if len(writes) == 1 and isinstance(node, ast.Assign) and writes == node.targets:
             return list(ast.literal_eval(node.value))
     raise SystemExit("scripts/readiness_scan.py の REQUIRED を読めません。")
 
 
 def ci_python_versions(root: Path) -> dict[str, str]:
-    """CIの各OSで使うPythonの版を、READMEに書く形で返す。"""
+    """CIの各OSで使うPythonの版を、READMEに書く形で返す。
+
+    読めない版やOSが1つでもあれば、読めた分だけで答えずに止める。
+    """
     text = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    text = re.sub(r"(?m)(?:^|[ \t])#.*$", "", text)
     found: dict[str, set[str]] = {}
-    for job in re.split(r"(?m)^  (?=[\w-]+:[ \t]*$)", text):
-        runner = re.search(r"(?m)^    runs-on:[ \t]*([a-z]+)-", job)
-        versions = re.findall(r'python-version:[ \t]*"(\d+\.\d+)"', job)
-        if runner and versions:
-            found.setdefault(runner[1], set()).update(versions)
-    if set(found) != {"ubuntu", "windows", "macos"}:
+    unreadable = False
+    jobs = text.partition("\njobs:")[2]
+    for job in re.split(r"(?m)^  (?=[\w-]+:[ \t]*$)", jobs)[1:]:
+        runners = re.findall(r"(?m)^    runs-on:[ \t]*(.*?)[ \t]*$", job)
+        system = re.fullmatch(
+            r"(ubuntu|windows|macos)-[\w.-]+", runners[0] if len(runners) == 1 else ""
+        )
+        if not system:
+            unreadable = True
+            continue
+        for value in re.findall(r"(?m)python-version:[ \t]*(.*?)[ \t]*$", job):
+            version = re.fullmatch(r"([\"'])(\d+\.\d+)\1", value)
+            if version:
+                found.setdefault(system[1], set()).add(version[2])
+            elif value != "${{ matrix.python-version }}":
+                unreadable = True
+    if unreadable or set(found) != {"ubuntu", "windows", "macos"}:
         raise SystemExit(
-            "ci.yml のOSとPythonの版を読めません。OSを増減したときは"
-            "READMEの説明とこの検査を直してください。"
+            "ci.yml のOSとPythonの版を読めません。書き方を変えたときやOSを増減した"
+            "ときは、READMEの説明と scripts/release_metadata.py も直してください。"
         )
     return {
         system: "・".join(
@@ -88,36 +120,35 @@ def ci_python_versions(root: Path) -> dict[str, str]:
     }
 
 
-def readme_facts(root: Path) -> list[tuple[str, str, str]]:
-    """(呼び名, READMEで1か所だけ一致する正規表現, 元データから決まる値)"""
+def readme_facts(root: Path) -> dict[str, str]:
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))[
         "project"
     ]
     python = re.fullmatch(r">=(\d+\.\d+)", project["requires-python"])
     if not python:
         raise SystemExit("pyproject.toml の requires-python を読めません。")
-    images = project["optional-dependencies"]["images"]
+    ranges = {
+        item
+        for extra in project["optional-dependencies"].values()
+        for item in extra
+        if item.startswith("Pillow")
+    }
     pillow = re.fullmatch(
         r"Pillow>=(\d+),<(\d+); python_version >= '(\d+\.\d+)'",
-        next((item for item in images if item.startswith("Pillow")), ""),
+        ranges.pop() if len(ranges) == 1 else "",
     )
     if not pillow or int(pillow[2]) != int(pillow[1]) + 1:
-        raise SystemExit("pyproject.toml の Pillow の範囲を読めません。")
-    documents = "、".join(f"`{name}`" for name in required_documents(root))
+        raise SystemExit("pyproject.toml の Pillow の範囲を1つに読み取れません。")
     versions = ci_python_versions(root)
-    return [
-        ("対応するPython", r"(?<=GitとPython )[\d.]+(?=以上が必要です)", python[1]),
-        (
-            "Pillowの条件",
-            r"(?<=Pillowを使う検査はPython )[\d.]+以上とPillow \d+系(?=が必要です)",
-            f"{pillow[3]}以上とPillow {pillow[1]}系",
-        ),
-        ("必須の文書", r"(?<=\*\*必須の文書\*\*（)[^（）\r\n]*(?=）)", documents),
-        ("CIのUbuntu", r"(?<=Ubuntu（Python )[\d.・]+(?=）)", versions["ubuntu"]),
-        ("CIのWindows", r"(?<=Windows（Python )[\d.・]+(?=）)", versions["windows"]),
-        ("CIのmacOS", r"(?<=macOS（Python )[\d.・]+(?=）)", versions["macos"]),
-        ("最も古いPython", r"(?<=Python )[\d.]+(?= 専用の依存)", python[1]),
-    ]
+    return {
+        "対応するPython": python[1],
+        "Pillowの条件": f"{pillow[3]}以上とPillow {pillow[1]}系",
+        "必須の文書": "、".join(f"`{name}`" for name in required_documents(root)),
+        "CIのUbuntu": versions["ubuntu"],
+        "CIのWindows": versions["windows"],
+        "CIのmacOS": versions["macos"],
+        "最も古いPython": python[1],
+    }
 
 
 def sync_readme(root: Path, version: str | None = None, *, write: bool = False) -> str:
@@ -126,7 +157,7 @@ def sync_readme(root: Path, version: str | None = None, *, write: bool = False) 
     readme = root / "README.md"
     content = readme.read_bytes().decode("utf-8")
     intro = content.partition("\n## ")[0]
-    entry = re.search(r"(?m)^\[\*\*v[^\r\n]+", intro)
+    entry = re.search(RELEASE_ENTRY, intro)
     if (
         not entry
         or content.count("[**v") != 1
@@ -135,8 +166,8 @@ def sync_readme(root: Path, version: str | None = None, *, write: bool = False) 
         raise SystemExit("README.md 冒頭にリリースへのリンクを1行置いてください。")
     updated = content[: entry.start()] + expected + content[entry.end() :]
     stale = ["版"] if updated != content else []
-    for label, pattern, value in facts:
-        matches = list(re.finditer(pattern, updated))
+    for label, value in facts.items():
+        matches = list(re.finditer(FACT_PATTERNS[label], updated))
         if len(matches) != 1:
             raise SystemExit(
                 f"README.md の「{label}」の文が{len(matches)}か所あります。1か所にするか、"
@@ -156,9 +187,16 @@ def sync_readme(root: Path, version: str | None = None, *, write: bool = False) 
     return expected
 
 
-def review_candidates(readme: str, changed: list[str]) -> list[str]:
-    """READMEが案内している先のうち、READMEを変えずに変わったファイル。"""
-    if "README.md" in changed:
+def prose(readme: str) -> str:
+    """自動で書く値を除いた README。"""
+    for pattern in (RELEASE_ENTRY, *FACT_PATTERNS.values()):
+        readme = re.sub(pattern, "", readme)
+    return readme
+
+
+def review_candidates(readme: str, before: str, changed: list[str]) -> list[str]:
+    """READMEが案内している先のうち、説明文を変えずに変わったファイル。"""
+    if prose(readme) != prose(before):
         return []
     # 変更のたびに増える一覧とライセンスは、説明文の見直しにつながらない
     linked = set(re.findall(r"\]\(([^)#:\s]+)", readme)) - {
@@ -178,15 +216,11 @@ def review_candidates(readme: str, changed: list[str]) -> list[str]:
     )
 
 
-def changed_files(root: Path, base_ref: str) -> list[str]:
-    result = subprocess.run(
-        ["git", "diff", "--name-only", "-z", "--end-of-options", base_ref, "--"],
-        cwd=root,
-        capture_output=True,
-    )
+def git_output(root: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=root, capture_output=True)
     if result.returncode:
         raise SystemExit("--base-ref の比較元を読めません。")
-    return [name for name in result.stdout.decode("utf-8").split("\0") if name]
+    return result.stdout.decode("utf-8")
 
 
 if __name__ == "__main__":
@@ -203,9 +237,13 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(sync_readme(ROOT, args.version, write=args.write))
     if args.base_ref:
+        changed = git_output(
+            ROOT, "diff", "--name-only", "-z", "--end-of-options", args.base_ref, "--"
+        )
         candidates = review_candidates(
-            (ROOT / "README.md").read_text(encoding="utf-8"),
-            changed_files(ROOT, args.base_ref),
+            (ROOT / "README.md").read_bytes().decode("utf-8"),
+            git_output(ROOT, "show", "--end-of-options", f"{args.base_ref}:README.md"),
+            [name for name in changed.split("\0") if name],
         )
         if candidates:
             notice = "READMEの説明文の見直し候補です（止めません）: " + "、".join(

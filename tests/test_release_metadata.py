@@ -39,10 +39,19 @@ def readme_repo(tmp_path):
     return tmp_path
 
 
-def replace_once(path, old, new):
-    text = path.read_bytes().decode("utf-8")
-    assert text.count(old) == 1, (path.name, old, text.count(old))
-    path.write_bytes(text.replace(old, new).encode("utf-8"))
+def rewrite(path, pattern, replacement, count=0):
+    """実物の今の値に頼らずに書き換える。版を上げてもテストは変えなくてよい。"""
+    text, found = re.subn(
+        pattern, replacement, path.read_bytes().decode("utf-8"), count=count
+    )
+    assert found, (path.name, pattern)
+    path.write_bytes(text.encode("utf-8"))
+
+
+CI = ".github/workflows/ci.yml"
+SCANNER = "scripts/readiness_scan.py"
+PILLOW = r"Pillow>=\d+,<\d+; python_version >= '[\d.]+'"
+REQUIRED_SENTENCE = r"\*\*必須の文書\*\*（[^）]*）"
 
 
 def test_repository_readme_matches_its_sources():
@@ -50,43 +59,45 @@ def test_repository_readme_matches_its_sources():
 
 
 @pytest.mark.parametrize(
-    "source,old,new,stale,fresh",
+    "source,pattern,replacement,expected",
     [
         (
             "pyproject.toml",
-            'requires-python = ">=3.9"',
-            'requires-python = ">=3.10"',
-            "GitとPython 3.9以上が必要です",
-            "GitとPython 3.10以上が必要です",
+            r'requires-python = ".*"',
+            'requires-python = ">=3.90"',
+            [r"GitとPython 3\.90以上が必要です", r"Python 3\.90 専用の依存"],
         ),
         (
             "pyproject.toml",
-            "images = [\"Pillow>=13,<14; python_version >= '3.11'\"",
-            "images = [\"Pillow>=14,<15; python_version >= '3.12'\"",
-            "Python 3.11以上とPillow 13系",
-            "Python 3.12以上とPillow 14系",
+            PILLOW,
+            "Pillow>=98,<99; python_version >= '3.91'",
+            [r"Pillowを使う検査はPython 3\.91以上とPillow 98系が必要です"],
         ),
         (
-            "scripts/readiness_scan.py",
-            '"SECURITY.md", "CONTRIBUTING.md")',
-            '"SECURITY.md", "SUPPORT.md")',
-            "`SECURITY.md`、`CONTRIBUTING.md`）の有無",
-            "`SECURITY.md`、`SUPPORT.md`）の有無",
+            SCANNER,
+            r"(?m)^(REQUIRED = \(.*)\)$",
+            r'\1, "SUPPORT.md")',
+            [r"\*\*必須の文書\*\*（[^）]*、`SUPPORT\.md`）"],
         ),
         (
-            ".github/workflows/ci.yml",
-            '          - python-version: "3.11"\n',
-            '          - python-version: "3.12"\n',
-            "Ubuntu（Python 3.11・3.13）",
-            "Ubuntu（Python 3.12・3.13）",
+            CI,
+            r'(- python-version: )"[\d.]+"',
+            r'\1"3.92"',
+            [r"Ubuntu（Python [^）]*3\.92）"],
+        ),
+        (
+            CI,
+            r'(- python-version: )"[\d.]+"',
+            r"\1'3.92'  # 単引用符",
+            [r"Ubuntu（Python [^）]*3\.92）"],
         ),
     ],
 )
 def test_source_change_stops_until_readme_is_rewritten(
-    readme_repo, source, old, new, stale, fresh
+    readme_repo, source, pattern, replacement, expected
 ):
     sync_readme(readme_repo)
-    replace_once(readme_repo / source, old, new)
+    rewrite(readme_repo / source, pattern, replacement, count=int(source == CI))
     readme = readme_repo / "README.md"
     before = readme.read_bytes()
     with pytest.raises(SystemExit, match="--write"):
@@ -94,8 +105,11 @@ def test_source_change_stops_until_readme_is_rewritten(
     assert readme.read_bytes() == before
     sync_readme(readme_repo, write=True)
     after = readme.read_bytes()
-    assert stale in before.decode() and stale not in after.decode()
-    assert fresh in after.decode()
+    for sentence in expected:
+        assert re.search(sentence, after.decode("utf-8")), sentence
+    old, new = before.splitlines(), after.splitlines()
+    assert len(old) == len(new)
+    assert sum(a != b for a, b in zip(old, new)) == len(expected)
     sync_readme(readme_repo)
     sync_readme(readme_repo, write=True)
     assert readme.read_bytes() == after
@@ -104,7 +118,8 @@ def test_source_change_stops_until_readme_is_rewritten(
 def test_rewriting_keeps_prose_and_line_endings(readme_repo):
     readme = readme_repo / "README.md"
     original = readme.read_bytes().replace(b"\n", b"\r\n")
-    readme.write_bytes(original.replace("Pillow 13系".encode(), "Pillow 12系".encode()))
+    readme.write_bytes(original)
+    rewrite(readme, r"Pillow \d+系", "Pillow 1系")
     sync_readme(readme_repo, write=True)
     assert readme.read_bytes() == original
 
@@ -112,10 +127,7 @@ def test_rewriting_keeps_prose_and_line_endings(readme_repo):
 @pytest.mark.parametrize("copies", [0, 2])
 def test_missing_or_duplicated_sentence_is_not_guessed(readme_repo, copies):
     readme = readme_repo / "README.md"
-    sentence = (
-        "- **必須の文書**（`README.md`、`LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`）"
-    )
-    replace_once(readme, sentence, sentence * copies)
+    rewrite(readme, REQUIRED_SENTENCE, lambda match: match[0] * copies)
     before = readme.read_bytes()
     with pytest.raises(SystemExit, match="必須の文書"):
         sync_readme(readme_repo, write=True)
@@ -123,32 +135,59 @@ def test_missing_or_duplicated_sentence_is_not_guessed(readme_repo, copies):
 
 
 @pytest.mark.parametrize(
-    "source,old,new,message",
+    "source,pattern,replacement,message",
     [
-        ("pyproject.toml", '">=3.9"', '">=3.9,!=3.10.1"', "requires-python"),
         (
             "pyproject.toml",
-            'images = ["Pillow>=13,<14;',
-            'images = ["Pillow>=13;',
-            "Pillow",
+            r'requires-python = ".*"',
+            'requires-python = ">=3.9,!=3.10.1"',
+            "requires-python",
         ),
-        ("scripts/readiness_scan.py", "\nREQUIRED = (", "\nNEEDED = (", "REQUIRED"),
+        ("pyproject.toml", PILLOW, "Pillow>=98", "Pillow"),
+        (SCANNER, r"(?m)^REQUIRED = ", "NEEDED = ", "REQUIRED"),
         (
-            ".github/workflows/ci.yml",
-            "runs-on: windows-latest",
-            "runs-on: freebsd-latest",
-            "ci.yml",
+            SCANNER,
+            r"(?m)^(REQUIRED = .*)$",
+            r'\1\nREQUIRED += ("SUPPORT.md",)',
+            "REQUIRED",
         ),
+        # 1つでも読めない版やOSがあれば、読めた分だけで書かない
+        (CI, r'(- python-version: )"[\d.]+"', r"\g<1>3.14", "ci.yml"),
+        (CI, r'(- python-version: )"[\d.]+"', r'\1"3.13.1"', "ci.yml"),
+        (CI, r'(- python-version: )"[\d.]+"', r'\1["3.13", "3.14"]', "ci.yml"),
+        (CI, "runs-on: windows-latest", "runs-on: freebsd-latest", "ci.yml"),
+        (CI, "runs-on: windows-latest", "runs-on: ${{ matrix.os }}", "ci.yml"),
+        (CI, "runs-on: windows-latest", "runs-on: [self-hosted, linux]", "ci.yml"),
     ],
 )
 def test_unreadable_source_stops_without_writing(
-    readme_repo, source, old, new, message
+    readme_repo, source, pattern, replacement, message
 ):
-    replace_once(readme_repo / source, old, new)
+    rewrite(readme_repo / source, pattern, replacement, count=int(source == CI))
     before = (readme_repo / "README.md").read_bytes()
     with pytest.raises(SystemExit, match=message):
         sync_readme(readme_repo, write=True)
     assert (readme_repo / "README.md").read_bytes() == before
+
+
+def test_pillow_conditions_must_agree_between_extras(readme_repo):
+    rewrite(
+        readme_repo / "pyproject.toml",
+        PILLOW,
+        "Pillow>=98,<99; python_version >= '3.91'",
+        count=1,
+    )
+    with pytest.raises(SystemExit, match="Pillow"):
+        sync_readme(readme_repo)
+
+
+def test_commented_ci_lines_are_ignored(readme_repo):
+    rewrite(
+        readme_repo / CI,
+        r"(?m)^  test-windows:$",
+        '  test-windows: # 説明\n    # python-version: "3.99"',
+    )
+    sync_readme(readme_repo)
 
 
 @pytest.mark.parametrize(
@@ -157,7 +196,6 @@ def test_unreadable_source_stops_without_writing(
         (["scripts/readiness_scan.py"], ["scripts/readiness_scan.py"]),
         (["scripts/runtime_smoke_part.py"], ["scripts/runtime_smoke_part.py"]),
         (["docs/git-hooks.md", "SKILL.md"], ["SKILL.md", "docs/git-hooks.md"]),
-        (["docs/git-hooks.md", "README.md"], []),
         (["CHANGELOG.md", "docs/adr/README.md", "LICENSE"], []),
         (["docs/releases/v0.15.0.md"], []),
         (["tests/test_readiness_scan.py", "scripts/mp4_identity.py"], []),
@@ -165,7 +203,20 @@ def test_unreadable_source_stops_without_writing(
 )
 def test_review_candidates_are_files_the_readme_points_to(changed, expected):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert review_candidates(readme, changed) == expected
+    assert review_candidates(readme, readme, changed) == expected
+
+
+def test_only_a_prose_change_counts_as_reviewed():
+    """自動で書いた値だけが変わった README は、説明文を見直したことにしない。"""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    changed = ["README.md", "SKILL.md"]
+    values = re.sub(r"Pillow \d+系", "Pillow 1系", readme)
+    values = re.sub(r"(?m)^\[\*\*v.*$", "[**v0.0.1**](x) · 前の版", values)
+    assert values != readme
+    assert review_candidates(readme, values, changed) == ["SKILL.md"]
+    prose = readme.replace("## 目的", "## ねらい")
+    assert prose != readme
+    assert review_candidates(readme, prose, changed) == []
 
 
 @pytest.mark.parametrize("github", [False, True])
@@ -212,6 +263,16 @@ def test_prose_review_notice_does_not_stop(readme_repo, github):
     assert noticed.returncode == 0, noticed.stderr
     assert "scripts/readiness_scan.py" in noticed.stdout and "見直し" in noticed.stdout
     assert ("::notice file=README.md::" in noticed.stdout) is github
+    # リリース手順のように、値だけを書き直した README と一緒でも知らせる
+    rewrite(readme_repo / "README.md", r"Pillow \d+系", "Pillow 1系")
+    sync_readme(readme_repo, write=True)
+    rewrite(
+        readme_repo / "pyproject.toml",
+        PILLOW,
+        "Pillow>=98,<99; python_version >= '3.91'",
+    )
+    sync_readme(readme_repo, write=True)
+    assert "見直し" in run("HEAD").stdout
     missing = run("no-such-ref")
     assert missing.returncode != 0 and "比較元" in missing.stderr
     option = run("--output=leak.txt")
