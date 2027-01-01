@@ -7,6 +7,11 @@
 - `scripts/ai_entry_contract.py`（AI 入口ファイルの検査）、`scripts/github_pr_review_snapshot.py`（PR レビュー状況の表示）、`scripts/benchmark_git_hooks.py`（フックの速さの計測）と、専用のテスト・文書を消しました。送信前の検査、共通 CI、Git フックの判定は変わりません（ADR-0030）。
 - **更新時の注意**: この3つを直接呼んでいる場合は、v0.15.0 のタグのファイルを使ってください。
 
+### README を元データに自動でそろえる
+
+- `scripts/release_metadata.py` が、README の版の行に加えて、対応する Python、Pillow の条件、必須文書、CI の OS と Python の版も元データから書き直します。PR の文書検査とリリースの直前に、ずれていれば止めます（ADR-0031）。
+- 説明文は自動で変えません。README が案内しているコマンドや文書を変えたのに README の説明文を変えていない PR では、見直しの候補を知らせます。知らせるだけで、止めません。
+
 ### `PREFLIGHT.md` を必須の文書から外す
 
 - `required_documents` の必須文書を `README.md`、`LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` の4つにしました。`PREFLIGHT.md` は無くてもよく、残っていても必須文書の検査では不合格にしません。目印の検査、検査結果の `invalid` 欄、テンプレートを削除しました（ADR-0028）。
