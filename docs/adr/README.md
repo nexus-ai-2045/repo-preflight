@@ -57,3 +57,4 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 - [ADR-0028: PREFLIGHT.md を必須の文書から外す](0028-drop-preflight-document.md) — Accepted。必須は4文書。公開範囲は REPO_GOAL.md に置く。
 - [ADR-0029: 基準値は全件 0 だけを受け付ける](0029-all-zero-baseline-only.md) — Accepted。指摘が1件でもあれば止め、0 でない基準値も止める。ADR-0009 の基準値の部分を置き換える。
 - [ADR-0030: 使われていない3つの道具を消す](0030-remove-unused-tools.md) — Accepted。AI入口契約の検査、PRレビュー状況の表示、フックの速さの計測。ADR-0004 を置き換える。
+- [ADR-0031: README の事実は元データから書き、ずれたら止める](0031-readme-facts-follow-sources.md) — Accepted。版・対応する Python・Pillow・必須文書・CI の構成が対象。説明文は見直しの候補を知らせるだけ。

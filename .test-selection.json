@@ -49,6 +49,7 @@
         "SECURITY.md"
       ],
       "tests": [
+        "tests/test_release_metadata.py",
         "tests/test_public_narrative_contract.py",
         "tests/test_consistency_gate.py"
       ],
@@ -167,6 +168,7 @@
     {
       "changes": [
         ".github/workflows/release.yml",
+        "docs/adr/0031-readme-facts-follow-sources.md",
         "scripts/release_metadata.py",
         "tests/test_release_metadata.py"
       ],
@@ -209,6 +211,7 @@
         ".github/**"
       ],
       "tests": [
+        "tests/test_release_metadata.py",
         "tests/test_local_check.py",
         "tests/test_consistency_gate.py",
         "tests/test_gate_protection.py"

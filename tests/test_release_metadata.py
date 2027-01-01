@@ -6,12 +6,215 @@ except ImportError:  # Python 3.9/3.10 は tomli（test 依存）
     import tomli as tomllib
 from pathlib import Path
 
-from scripts.release_metadata import sync_readme
+import pytest
+
+from scripts.release_metadata import review_candidates, sync_readme
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_HEADING = re.compile(
     r"(?m)^## (?P<version>\S+) - (?P<date>\d{4}-\d{2}-\d{2})\s*$"
 )
+
+
+FACT_SOURCES = (
+    ".github/workflows/ci.yml",
+    "CHANGELOG.md",
+    "README.md",
+    "pyproject.toml",
+    "scripts/readiness_scan.py",
+)
+
+
+@pytest.fixture
+def readme_repo(tmp_path):
+    """README と、その元データだけを実物から写した場所。"""
+    import shutil
+
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]["version"]
+    for name in (*FACT_SOURCES, f"docs/releases/v{version}.md"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, tmp_path / name)
+    return tmp_path
+
+
+def replace_once(path, old, new):
+    text = path.read_bytes().decode("utf-8")
+    assert text.count(old) == 1, (path.name, old, text.count(old))
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
+
+
+def test_repository_readme_matches_its_sources():
+    sync_readme(ROOT)
+
+
+@pytest.mark.parametrize(
+    "source,old,new,stale,fresh",
+    [
+        (
+            "pyproject.toml",
+            'requires-python = ">=3.9"',
+            'requires-python = ">=3.10"',
+            "GitとPython 3.9以上が必要です",
+            "GitとPython 3.10以上が必要です",
+        ),
+        (
+            "pyproject.toml",
+            "images = [\"Pillow>=13,<14; python_version >= '3.11'\"",
+            "images = [\"Pillow>=14,<15; python_version >= '3.12'\"",
+            "Python 3.11以上とPillow 13系",
+            "Python 3.12以上とPillow 14系",
+        ),
+        (
+            "scripts/readiness_scan.py",
+            '"SECURITY.md", "CONTRIBUTING.md")',
+            '"SECURITY.md", "SUPPORT.md")',
+            "`SECURITY.md`、`CONTRIBUTING.md`）の有無",
+            "`SECURITY.md`、`SUPPORT.md`）の有無",
+        ),
+        (
+            ".github/workflows/ci.yml",
+            '          - python-version: "3.11"\n',
+            '          - python-version: "3.12"\n',
+            "Ubuntu（Python 3.11・3.13）",
+            "Ubuntu（Python 3.12・3.13）",
+        ),
+    ],
+)
+def test_source_change_stops_until_readme_is_rewritten(
+    readme_repo, source, old, new, stale, fresh
+):
+    sync_readme(readme_repo)
+    replace_once(readme_repo / source, old, new)
+    readme = readme_repo / "README.md"
+    before = readme.read_bytes()
+    with pytest.raises(SystemExit, match="--write"):
+        sync_readme(readme_repo)
+    assert readme.read_bytes() == before
+    sync_readme(readme_repo, write=True)
+    after = readme.read_bytes()
+    assert stale in before.decode() and stale not in after.decode()
+    assert fresh in after.decode()
+    sync_readme(readme_repo)
+    sync_readme(readme_repo, write=True)
+    assert readme.read_bytes() == after
+
+
+def test_rewriting_keeps_prose_and_line_endings(readme_repo):
+    readme = readme_repo / "README.md"
+    original = readme.read_bytes().replace(b"\n", b"\r\n")
+    readme.write_bytes(original.replace("Pillow 13系".encode(), "Pillow 12系".encode()))
+    sync_readme(readme_repo, write=True)
+    assert readme.read_bytes() == original
+
+
+@pytest.mark.parametrize("copies", [0, 2])
+def test_missing_or_duplicated_sentence_is_not_guessed(readme_repo, copies):
+    readme = readme_repo / "README.md"
+    sentence = (
+        "- **必須の文書**（`README.md`、`LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`）"
+    )
+    replace_once(readme, sentence, sentence * copies)
+    before = readme.read_bytes()
+    with pytest.raises(SystemExit, match="必須の文書"):
+        sync_readme(readme_repo, write=True)
+    assert readme.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "source,old,new,message",
+    [
+        ("pyproject.toml", '">=3.9"', '">=3.9,!=3.10.1"', "requires-python"),
+        (
+            "pyproject.toml",
+            'images = ["Pillow>=13,<14;',
+            'images = ["Pillow>=13;',
+            "Pillow",
+        ),
+        ("scripts/readiness_scan.py", "\nREQUIRED = (", "\nNEEDED = (", "REQUIRED"),
+        (
+            ".github/workflows/ci.yml",
+            "runs-on: windows-latest",
+            "runs-on: freebsd-latest",
+            "ci.yml",
+        ),
+    ],
+)
+def test_unreadable_source_stops_without_writing(
+    readme_repo, source, old, new, message
+):
+    replace_once(readme_repo / source, old, new)
+    before = (readme_repo / "README.md").read_bytes()
+    with pytest.raises(SystemExit, match=message):
+        sync_readme(readme_repo, write=True)
+    assert (readme_repo / "README.md").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "changed,expected",
+    [
+        (["scripts/readiness_scan.py"], ["scripts/readiness_scan.py"]),
+        (["scripts/runtime_smoke_part.py"], ["scripts/runtime_smoke_part.py"]),
+        (["docs/git-hooks.md", "SKILL.md"], ["SKILL.md", "docs/git-hooks.md"]),
+        (["docs/git-hooks.md", "README.md"], []),
+        (["CHANGELOG.md", "docs/releases/v0.15.0.md", "LICENSE"], []),
+        (["tests/test_readiness_scan.py", "scripts/mp4_identity.py"], []),
+    ],
+)
+def test_review_candidates_are_files_the_readme_points_to(changed, expected):
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert review_candidates(readme, changed) == expected
+
+
+@pytest.mark.parametrize("github", [False, True])
+def test_prose_review_notice_does_not_stop(readme_repo, github):
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.pop("GITHUB_ACTIONS", None)
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", PYTHONUTF8="1")
+    if github:
+        env["GITHUB_ACTIONS"] = "true"
+    shutil.copy2(ROOT / "scripts/release_metadata.py", readme_repo / "scripts")
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=F", "-c", "user.email=f@example.invalid", *args],
+            cwd=readme_repo,
+            env=env,
+            check=True,
+            capture_output=True,
+        )
+
+    def run(base):
+        return subprocess.run(
+            [sys.executable, "scripts/release_metadata.py", "--base-ref", base],
+            cwd=readme_repo,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    git("init", "--quiet")
+    git("add", ".")
+    git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "base")
+    clean = run("HEAD")
+    assert clean.returncode == 0 and "見直し" not in clean.stdout
+    with (readme_repo / "scripts/readiness_scan.py").open("a") as stream:
+        stream.write("\n# changed\n")
+    noticed = run("HEAD")
+    assert noticed.returncode == 0, noticed.stderr
+    assert "scripts/readiness_scan.py" in noticed.stdout and "見直し" in noticed.stdout
+    assert ("::notice file=README.md::" in noticed.stdout) is github
+    missing = run("no-such-ref")
+    assert missing.returncode != 0 and "比較元" in missing.stderr
+    option = run("--output=leak.txt")
+    assert option.returncode != 0 and not (readme_repo / "leak.txt").exists()
 
 
 def latest_changelog_release(changelog: str) -> tuple[str, str]:
@@ -58,14 +261,13 @@ def _release_steps():
     return workflow["jobs"]["release"]["steps"]
 
 
-def test_release_checks_existing_tag_before_remote_writes(tmp_path):
+def test_release_checks_existing_tag_before_remote_writes(readme_repo):
     """実際のworkflowのshellを、ネットワークのない一時repoで実行する。"""
     import os
     import shutil
     import subprocess
 
-    import pytest
-
+    tmp_path = readme_repo
     if os.name == "nt" or not shutil.which("bash"):
         pytest.skip("releaseのUbuntu用shellを実行する検査")
     # hook起動時の外側repo/indexへfixtureのGit操作を向けない。
@@ -90,17 +292,23 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
         ).strip()
 
     git("init", "--quiet")
-    (tmp_path / "pyproject.toml").write_text(
-        '[project]\nversion = "1.2.3"\n', encoding="utf-8"
+    project = tmp_path / "pyproject.toml"
+    project.write_text(
+        re.sub(
+            r'(?m)^version = ".+"$',
+            'version = "1.2.3"',
+            project.read_text(encoding="utf-8"),
+        ),
+        encoding="utf-8",
     )
     (tmp_path / "CHANGELOG.md").write_text("## 1.2.3 - 2026-11-06\n", encoding="utf-8")
     readme = tmp_path / "README.md"
     current = "[**v1.2.3**](docs/releases/v1.2.3.md) · 2026-11-06 · テスト版"
-    readme.write_text(f"# Sample\n\n{current}\n", encoding="utf-8")
-    (tmp_path / "scripts").mkdir()
+    facts = readme.read_text(encoding="utf-8").partition("\n## ")
+    body = "\n" + facts[1] + facts[2]
+    readme.write_text(f"# Sample\n\n{current}\n{body}", encoding="utf-8")
     shutil.copy2(ROOT / "scripts/release_metadata.py", tmp_path / "scripts")
     notes = tmp_path / "docs/releases/v1.2.3.md"
-    notes.parent.mkdir(parents=True)
     notes.write_text("# 1.2.3 テスト版\n\n変更内容\n", encoding="utf-8")
     git("add", ".")
     git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Fixture")
@@ -125,11 +333,11 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
     assert result.returncode != 0 and "承認済みタグ" in result.stderr
     assert git("tag", "--list") == ""
     readme.write_text(
-        f"# Sample\n\n<!--\n{current}\n-->\n\n> {current.replace('1.2.3', '1.2.2')}\n",
+        f"# Sample\n\n<!--\n{current}\n-->\n\n> {current.replace('1.2.3', '1.2.2')}\n{body}",
         encoding="utf-8",
     )
     assert "README" in verify().stderr
-    readme.write_text(f"# Sample\n\n{current}\n", encoding="utf-8")
+    readme.write_text(f"# Sample\n\n{current}\n{body}", encoding="utf-8")
     history = tmp_path / "CHANGELOG.md"
     original = history.read_text(encoding="utf-8")
     history.write_text("## 1.2.4 - 2026-11-7\n\n" + original, encoding="utf-8")
@@ -143,11 +351,11 @@ def test_release_checks_existing_tag_before_remote_writes(tmp_path):
             git("-c", "tag.gpgsign=false", "tag", "v1.2.3")
         assert verify().returncode == 0
         readme.write_text(
-            f"# Sample\n\n{current.replace('1.2.3','1.2.2')}\n", encoding="utf-8"
+            f"# Sample\n\n{current.replace('1.2.3','1.2.2')}\n{body}", encoding="utf-8"
         )
         assert verify().returncode != 0
         sync_readme(tmp_path, write=True)
-        assert readme.read_text(encoding="utf-8") == f"# Sample\n\n{current}\n"
+        assert readme.read_text(encoding="utf-8") == f"# Sample\n\n{current}\n{body}"
         assert verify().returncode == 0
         git("tag", "-d", "v1.2.3")
     # 版が同じでも別commitを指せば通さない。
