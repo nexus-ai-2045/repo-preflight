@@ -1128,7 +1128,6 @@ def test_cli_public_namespace_remains_selectable(repo, monkeypatch, capsys):
     "document,consumer",
     [
         ("CHANGELOG.md", "tests/test_release_metadata.py"),
-        ("docs/ai-constitution-entry-contract.md", "tests/test_ai_entry_contract.py"),
     ],
 )
 def test_repository_contract_documents_keep_consumers(repo, document, consumer):
@@ -3153,7 +3152,6 @@ def test_core_selection_policy_keeps_known_cli_consumers_and_unknown_sources(
         source(stem)
         for stem in (
             "ai_command_guard",
-            "benchmark_git_hooks",
             "identity_gate",
             "identity_normalization",
             "media_identity",
@@ -3186,9 +3184,7 @@ def test_core_selection_policy_keeps_known_cli_consumers_and_unknown_sources(
     }
     for fixture_path in [
         source("readiness_scan"),
-        source("benchmark_git_hooks"),
         *opaque,
-        test_file("benchmark_git_hooks"),
     ]:
         assert test_file("local_check") not in reverse.get(
             fixture_path, set()
@@ -3204,10 +3200,7 @@ def test_core_selection_policy_keeps_known_cli_consumers_and_unknown_sources(
             if path.startswith("tests/test_")
         }
         assert known <= selected
-        if change == source("benchmark_git_hooks"):
-            assert test_file("benchmark_git_hooks") in selected
-        else:
-            assert opaque <= selected
+        assert opaque <= selected
     plan = local_check.select_tests(root, [sources[0], unknown], config)
     assert unknown in {item["file"] for item in plan["unresolved"]}
 

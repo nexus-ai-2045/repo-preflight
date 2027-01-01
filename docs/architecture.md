@@ -45,6 +45,6 @@ Repo Preflight は、指定された Git リポジトリを読み、検査した
 
 ファイル名、内容、履歴、リモートURL、Gitの出力は検査対象の入力です。ローカルのPython・Git・ファイル権限と、実行する検査器の版を確認してください。[信頼する範囲と脅威](threat-model.md)
 
-通常のローカル検査だけでは、GitHub上の設定や現在のCI結果は確定しません。非公開の送信先確認や例外の適用には、GitHubの現在の状態を照会します。`configure_settings` は設定を読み取り、[変更案](../scripts/github_settings_gate.py)を提示します。PRの検査結果やレビューの照合には[専用の確認手順](cli-reference.md#prレビューの収束確認)があります。
+通常のローカル検査だけでは、GitHub上の設定や現在のCI結果は確定しません。非公開の送信先確認や例外の適用には、GitHubの現在の状態を照会します。`configure_settings` は設定を読み取り、[変更案](../scripts/github_settings_gate.py)を提示します。
 
 [GitHub Actions](../.github/workflows/ci.yml) は変更内容に応じて Linux の Python 3.11・3.13、Windows の Python 3.13、macOS の Python 3.9 で試験します。公開前には、ログ、ライセンス、第三者素材も人が確認します。[保証と制約](guarantees-and-limits.md)

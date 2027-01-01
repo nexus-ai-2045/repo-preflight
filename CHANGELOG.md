@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 使われていない3つの道具を消す
+
+- `scripts/ai_entry_contract.py`（AI 入口ファイルの検査）、`scripts/github_pr_review_snapshot.py`（PR レビュー状況の表示）、`scripts/benchmark_git_hooks.py`（フックの速さの計測）と、専用のテスト・文書を消しました。送信前の検査、共通 CI、Git フックの判定は変わりません（ADR-0030）。
+- **更新時の注意**: この3つを直接呼んでいる場合は、v0.15.0 のタグのファイルを使ってください。
+
 ### `PREFLIGHT.md` を必須の文書から外す
 
 - `required_documents` の必須文書を `README.md`、`LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` の4つにしました。`PREFLIGHT.md` は無くてもよく、残っていても必須文書の検査では不合格にしません。目印の検査、検査結果の `invalid` 欄、テンプレートを削除しました（ADR-0028）。

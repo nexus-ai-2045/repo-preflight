@@ -17,7 +17,7 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 | [0001](0001-github-action-sha-update-exemption.md) | Accepted | GitHub Action参照だけの更新を厳密な条件で関連文書・テスト要件から免除する |
 | [0002](0002-pr-self-review-copy-integrity.md) | Accepted | 外部生成のPRセルフレビュー配布物を本文hashで検査し、手編集を止める |
 | [0003](0003-github-settings-read-only-gate.md) | Proposed | GitHub Settingsの実測・比較・previewをread-only gateにし、変更を個別承認へ分離する |
-| [0004](0004-ai-constitution-entry-contract.md) | Proposed | 共通AI憲法をruntimeごとのpointer/materialized/manual入口契約で検査する |
+| [0004](0004-ai-constitution-entry-contract.md) | Superseded | 共通AI憲法をruntimeごとのpointer/materialized/manual入口契約で検査する（0030で廃止） |
 
 | [0005](0005-reviewed-secret-exceptions.md) | Proposed | 完全束縛した明示指定の例外で既知secret誤検知だけを除外する |
 
@@ -56,3 +56,4 @@ repo-preflightで長く維持する設計判断を、ADR（Architecture Decision
 
 - [ADR-0028: PREFLIGHT.md を必須の文書から外す](0028-drop-preflight-document.md) — Accepted。必須は4文書。公開範囲は REPO_GOAL.md に置く。
 - [ADR-0029: 基準値は全件 0 だけを受け付ける](0029-all-zero-baseline-only.md) — Accepted。指摘が1件でもあれば止め、0 でない基準値も止める。ADR-0009 の基準値の部分を置き換える。
+- [ADR-0030: 使われていない3つの道具を消す](0030-remove-unused-tools.md) — Accepted。AI入口契約の検査、PRレビュー状況の表示、フックの速さの計測。ADR-0004 を置き換える。

@@ -49,27 +49,6 @@
    突き合わせ、ずれていれば `drift` と exit code 1 を返す。書き込みはしない。
    配布先へ追加された余分な file は検出しない（directory の一覧は取らない）。
 
-## AI憲法の入口保証
-
-runtime skillの対応と、共通AI憲法が各製品の入口へ実際に届くことは別の契約です。
-`scripts/ai_entry_contract.py` は、共通正本と入口の関係を次の3戦略で検査します。
-
-- `pointer`: runtime固有のsource pointer/importまたは、正本パスだけでなく肯定的な読込指示を伴う明示的な正本読込指示を検査する場合
-- `materialized`: import非対応runtime向けに生成した共通本文とsource hashを検査する場合
-- `manual`: 製品UIや未確認仕様に依存し、自動完了扱いしない場合
-
-検査は既定で読み取り専用です。Grok/Cursorへ新しいglobal設定を勝手に作らず、
-未確認の入口は`blocked`または`human_review`として返します。詳細は
-[AI憲法入口契約](ai-constitution-entry-contract.md)を参照してください。
-
-このmanifestはruntimeの選択的な採用を表す契約であり、Codexを含むadapterの存在は
-`repo-preflight` CLIの必須依存を意味しません。`required` はそのmanifestで宣言した
-entry単位の必須性です。未導入または採用しないruntimeはentryを省略するか
-`required: false` にできます。任意entryの状態もreportには残り、採用した必須entryの
-判定だけがmanifest全体のstatusを決めます。全体statusは `tool_error` > `blocked` > `human_review` > `pass`
-の優先順位で、`pass` (exit 0)・`blocked` (exit 1)・`tool_error` (exit 2)・`human_review` (exit 3)
-のいずれかです。引数エラーはargparseのusageをstderrに出してexit 2で終わり、JSONは出ません。
-
 ## 保証しないこと
 
 1. Claude Code / Grok が **skill を自動インストール**すること（導入は `install_runtime_skills.py` または手動）。
@@ -258,23 +237,6 @@ chunk境界・CRC・必要なheaderを確認し、壊れた構造、読めない
 JPEGは拡張子ではなく実signatureで判定し、[ADR-0010](adr/0010-strict-jpeg-private-scan.md)のstrict復号を終えてから画素をコード解析と分けます。検証済みcoding・entropy・JFIF thumbnail・Adobe数値項目は[ADR-0012](adr/0012-image-binary-and-repository-name-semantics.md)に従いbinaryとして扱います。COMなど文字metadataの既存文字検査は保持します。未解析のAPP payloadはsource連結せず、raw照合だけを維持します。APP1のXMP本文だけは文字として連結検査します。破損・警告・時間や容量の上限超過・依存不足は検査不能です。今回の送信（比較元からHEADまでの差分と、未commitの追加・変更）に含まれるJPEGの検査不能は走査全体を止めます。送信に含まれない既存JPEGの構造不正（`private_identity_jpeg_unverified`）は、そのfileを未展開として数え、送信全体は止めません。読めるfileの個人識別子と、送信に含まれるJPEGは止めます。範囲は [ADR-0011](adr/0011-existing-jpeg-unverified-does-not-block-submission.md) です。
 
 JPEG検査のruntimeには、任意の`images`追加依存の`simplejpeg`を導入した仮想環境を使用します。`python -m venv .venv`で分離し、その環境の`python -m pip install ".[images]"`で依存を入れて、同じ環境のPythonから既存CLIを起動してください。hookや外部wrapperから呼ぶ場合も、呼出元がその環境のPythonを選んでいることを別途確認します。標準ライブラリだけの旧実行経路はJPEGを成功扱いにせず、`private_identity_jpeg_decoder_unavailable`で停止します。homeのhookやsystem Pythonを自動変更する処理は含みません。
-
-### PRレビューの収束確認
-
-GitHub CLIで認証済みの環境では、CI、review、inline threadを同じPR HEADへ束縛して確認できます。
-
-```bash
-python scripts/github_pr_review_snapshot.py \
-  --repo owner/name \
-  --pr 123 \
-  --expected-head <40文字のcommit SHA> \
-  --required-reviewer chatgpt-codex-connector \
-  --grace-seconds 30
-```
-
-通常コメント、review概要、CI、GraphQL review threadを別々のsurfaceとして読みます。HEAD不一致は
-`tool_error`、未解決threadやCI失敗は`blocked`、review待ちやCI実行中は`pending`です。
-`pass`はreview snapshotの機械検査結果であり、merge承認ではありません。
 
 ## PSDを含む個人情報検査
 

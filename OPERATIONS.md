@@ -39,7 +39,7 @@ release準備では `--release` を省略しません。`readme_release_design` 
 `python scripts/check_tracked_ignored.py` はGitで追跡中のファイルと無視対象を照合します。重複がなければ終了コード0、重複は1、一覧を取得できなければ2を返します。共通CIの検出件数を記録する基準値とは別の検査です。
 
 - 手元もCIも `scripts/local_check.py` の差分・逆依存・文字参照による同じ選択入口を使う。手元は `python scripts/local_check.py`、計画だけなら `--plan-tests --json`。比較元は `--base-ref` で指定する。`full` / `quick` は既存呼出し用の互換名で、試験対象はどちらも差分から選ぶ。`full` は従来の追加ローカルgateも維持する。
-- リポジトリの `.test-selection.json` で検査対象を定める。通常は変更されたテストと逆依存のテストを選ぶ。`supplement` は逆依存を維持したまま指定テストを加える。Coreの動的ロードを含む名義・メディア・AIガード試験には、その試験をヘルパーとして使うテストも指定している。対応する有効な処置がすべて `mapped` の変更は所有者の指定範囲を使う。判定時は追加専用の `supplement` を除く。単独CLIの `benchmark_git_hooks.py` と `ai_command_guard.py` は専用テストを指定し、静的にたどれる利用側のテストがすべて選ばれることも検査する。
+- リポジトリの `.test-selection.json` で検査対象を定める。通常は変更されたテストと逆依存のテストを選ぶ。`supplement` は逆依存を維持したまま指定テストを加える。Coreの動的ロードを含む名義・メディア・AIガード試験には、その試験をヘルパーとして使うテストも指定している。対応する有効な処置がすべて `mapped` の変更は所有者の指定範囲を使う。判定時は追加専用の `supplement` を除く。単独CLIの `ai_command_guard.py` は専用テストを指定し、静的にたどれる利用側のテストがすべて選ばれることも検査する。
 - 未知の対応や `conftest.py` の変更は計画で `unresolved` として返す。手元の通常検査とCIの `--ci` は停止する。`--ci` は選択実行と自動並列をまとめた入口で、未知・private identity・未処理check IDがあればexit 2を返し、pytestを起動しない。既知の空集合は成功skipにする。`--plan-tests` / `--dry-run` / `--identity-worktree` とは併用できない。
 - 互換入口の `--run-selected-tests` は従来どおり、未知ならポリシー内の全テストと選択済みテストを合わせて実行する。いずれの実行も変更テストを先頭に置き、各ファイルを一度だけpytestへ渡し、最初の失敗で打ち切る。明示の `--pytest-workers auto` または `1`〜`256` を優先し、未指定ならCIと互換の全件切り替えは自動並列、通常の選択実行は直列になる。
 - CIの標準出力は固定schema、選択状態、実行判断、件数、検証済みSHAだけを返し、file/path/pattern/refnameを含めない。`GITHUB_STEP_SUMMARY` があれば同じ安全な情報をMarkdownで追記する。summaryを書けなければ固定理由 `summary_write_failed` で停止し、pytestを起動しない。`--plan-tests --json` の詳細plan形式は維持する。

@@ -21,11 +21,9 @@ PROSE_FILES = frozenset(
 
 CLI_GUIDES = frozenset({"docs/cli-reference.md", "docs/runtime-support.md"})
 MACOS_FILES = {
-    "scripts/benchmark_git_hooks.py",
     "scripts/manage_git_hooks.py",
     "scripts/mp4_identity.py",
     "scripts/run_git_hook.py",
-    "tests/test_benchmark_git_hooks.py",
     "tests/test_commit_hook_templates.py",
     "tests/test_manage_git_hooks.py",
 }

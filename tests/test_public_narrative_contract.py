@@ -44,8 +44,6 @@ SCRIPT_OWNERS = (
     "runtime_smoke.py",
     "dialogue_gate.py",
     "preferences.py",
-    "github_pr_review_snapshot.py",
-    "ai_entry_contract.py",
     "publish_gate.py",
     "preflight_ratchet.py",
     "publish_guard_hook.py",
@@ -365,8 +363,8 @@ def test_runtime_adapters_match_base_ref_intents(truth):
 
 
 def test_changelog_does_not_claim_unknown_cli_flags(truth):
-    # 過去のリリース記録には、廃止したbase-guardの引数を残す。
-    historical_flags = {"--self-repository"}
+    # 過去のリリース記録には、廃止したbase-guardとai_entry_contractの引数を残す。
+    historical_flags = {"--self-repository", "--home"}
     bad = unknown_flag_claims(
         _read("CHANGELOG.md"), truth["known_flags"] | historical_flags
     )
@@ -450,14 +448,3 @@ def test_changelog_records_the_packet_shape_changes():
         "`sources_unavailable`",
     ):
         assert needle in shape, needle
-
-
-def test_m5_docs_scope_absolute_path_promise_to_gate_findings() -> None:
-    # manual entry の evidence は manifest 作成者の文をそのまま返すため、
-    # 「レポートに絶対パスを載せない」は gate が生成する finding に限定して書く。
-    for rel in ("docs/ai-constitution-entry-contract.md", "CHANGELOG.md"):
-        text = _read(rel)
-        assert "レポートにsource本文や絶対パスを載せない" not in text, rel
-        assert "レポートに source 本文と絶対パスを載せない" not in text, rel
-        assert "gate が生成する finding" in text or "gateが生成するfinding" in text
-        assert "そのまま返す" in text, rel

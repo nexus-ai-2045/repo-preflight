@@ -85,17 +85,6 @@ Claude Codeと共有agentsのスキルは同じcheckoutを呼びます。Codex�
 
 全履歴を調べる処理を3つのローカルフックへ追加しません。初回pushなどで送信範囲自体が大きい場合は、`pre-push`の処理も増えます。
 
-## 再計測
-
-```bash
-python3 scripts/benchmark_git_hooks.py --mode managed --samples 5 --commits 20
-python3 scripts/benchmark_git_hooks.py --mode managed --compare-root /path/to/before --samples 5 --commits 20
-```
-
-固定した検査器とgitleaksを使い、一時リポジトリで実際のフックコマンドを実行します。導入と解除は計測区間の外です。比較時は実行順を交互に変え、終了コード・検査器のハッシュ・各回の秒数・中央値・範囲をJSONで返します。測定中に検査器が変わった場合は失敗します。
-
-この合成データでの測定は、巨大な差分・媒体ファイル・ネットワーク送信やGitHubのジョブ全体の所要時間を保証しません。
-
 ## CIの重複削減
 
 コミット本文は`git cat-file --batch`で読み、コミットごとのGit起動を減らします。サイズ区切り・OID・型・終端・UTF-8を検査し、不正な応答や読取り失敗を成功へ変えません。既存のGit呼出しを注入する経路は、その契約を保ちます。
