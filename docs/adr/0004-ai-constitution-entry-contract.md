@@ -1,6 +1,6 @@
 # ADR 0004: AI憲法のruntime入口契約を分離する
 
-- status: Proposed
+- status: Superseded（[ADR-0030](0030-remove-unused-tools.md) で検査器を廃止）
 - date: 2026-08-25
 - owner: repo-preflight maintainers
 

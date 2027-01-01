@@ -61,7 +61,6 @@ def run_scope(repo, base, head):
         (("scripts/publish_guard_hook.py",), {"linux", "windows"}),
         (("references/gitleaks-pins.json",), {"linux", "macos", "windows"}),
         (("docs/releases/windows-notes.md",), {"linux"}),
-        (("scripts/benchmark_git_hooks.py",), {"linux", "macos"}),
         (("templates/hooks/pre-push",), {"linux", "macos", "windows"}),
         (
             ("scripts/macos/install.sh", "scripts/windows/setup.cmd"),
