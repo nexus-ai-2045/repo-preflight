@@ -334,7 +334,7 @@ def _font(data, subtype, output, lengths=None):
 
 
 PDF_IMPLEMENTATIONS = {
-    "pypdf._reader": "0dcd5a019206d6b35824cca38f50c45aa5b82838704ad5e11ba96720b9dbeada",
+    "pypdf._reader": "5eeba7171284b86a805132d86ce7e6605670b86301830052c51ae9d1bdbdede2",
     "pypdf.generic._data_structures": "7aad141461c8c830ec82d56922a8103e3b5ecdd43a3354f5f73410ee312fe936",
     "pypdf.generic._utils": "166d1435b681178427a9cfa72e778253c2f1a8762c4a983bdfdc7020a1d4a060",
     "pdfminer.psparser": "169247c80a69cee45f7d132e60944e8488944d2633524bfd2a97f915eefc08bf",
@@ -348,7 +348,7 @@ def _pdf_dependencies(output):
     import pypdf
     import pdfminer
 
-    if pypdf.__version__ != "7.4.1" or pdfminer.__version__ != "20260107":
+    if pypdf.__version__ != "7.4.2" or pdfminer.__version__ != "20260107":
         raise MediaError("dependency_unavailable")
     for name, expected in PDF_IMPLEMENTATIONS.items():
         module = importlib.import_module(name)
